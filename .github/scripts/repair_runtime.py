@@ -730,6 +730,49 @@ p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
 s = p.read_text().replace("InetAddress.getLoopbackAddress()", 'InetAddress.getByName("127.0.0.1")')
 p.write_text(s)
 
+
+# Restore notification-title persistence rather than silently discarding it.
+p = Path("source/app/src/main/java/com/openjarvis/graphify/GraphifyRepository.kt")
+s = p.read_text()
+if "suspend fun logNotification(" not in s:
+    anchor = "    suspend fun getRecentApps(limit: Int = 10): List<AppNode>"
+    method = '''    suspend fun logNotification(summary: String) {
+        logTask(command = "Notification", result = summary, provider = "notification", latencyMs = 0L)
+    }
+
+'''
+    if s.count(anchor) != 1:
+        raise SystemExit("GraphifyRepository notification method anchor mismatch")
+    s = s.replace(anchor, method + anchor, 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
+s = p.read_text()
+s = s.replace("        private val notifications = mutableListOf<JarvisNotification>()",
+'''        private val notifications = mutableListOf<JarvisNotification>()''')
+if "graphifyRepo = GraphifyRepository(this)" not in s:
+    s = s.replace(
+        "    private val notifications = mutableListOf<JarvisNotification>()",
+        "    private val notifications = mutableListOf<JarvisNotification>()\n\n    override fun onCreate() {\n        super.onCreate()\n        graphifyRepo = GraphifyRepository(this)\n    }",
+        1
+    )
+s = s.replace("// Notification persistence is optional.",
+            'graphifyRepo?.logNotification(parsed.packageName + ": " + parsed.title)')
+s = s.replace("extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()\n        } else null",
+            "extras.getCharSequence(Notification.EXTRA_SENDER_TEXT)?.toString()\n        } else null", 1)
+p.write_text(s)
+
+# VoiceManager creates its engines in init; remove the compile-time no-op initialize() call.
+p = Path("source/app/src/main/java/com/openjarvis/ui/OverlayService.kt")
+s = p.read_text()
+s = s.replace('''        try {
+            Unit
+        } catch (e: Exception) {
+            // Voice initialization
+        }
+''', '')
+p.write_text(s)
+
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
