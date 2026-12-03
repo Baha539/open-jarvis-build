@@ -72,6 +72,20 @@ jobs:
 
           cat gradle.properties
 
+      - name: Add Android Material XML theme dependency
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="app/build.gradle"
+          test -f "$FILE"
+          COUNT="$(grep -Ec '^[[:space:]]*dependencies[[:space:]]*\{' "$FILE" || true)"
+          test "$COUNT" = "1"
+          if ! grep -q "com.google.android.material:material:" "$FILE"; then
+            sed -i "/^[[:space:]]*dependencies[[:space:]]*{/a\\    implementation 'com.google.android.material:material:1.11.0'" "$FILE"
+          fi
+          grep -n "com.google.android.material:material:" "$FILE"
+
       - name: Verify AndroidX configuration
         working-directory: source
         run: |
