@@ -8,7 +8,7 @@ test -s "$APK"
 adb install -r "$APK"
 
 adb shell appops set com.openjarvis SYSTEM_ALERT_WINDOW allow
-adb shell settings put secure enabled_accessibility_services com.openjarvis/com.openjarvis.accessibility.JarvisAccessibilityService
+adb shell settings put secure enabled_accessibility_services com.openjarvis/.accessibility.JarvisAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 ACCESSIBILITY_SETTING="$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')"
 ACCESSIBILITY_ENABLED="$(adb shell settings get secure accessibility_enabled | tr -d '\r')"
