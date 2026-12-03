@@ -55,10 +55,10 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
           s = p.read_text()
           s = s.replace("import com.openjarvis.llm.HttpClient\n", "")
-          anchor = "import okhttp3.Request\n"
+          anchor = "package com.openjarvis.mcp\\n"
           if s.count(anchor) != 1:
-              raise SystemExit("MCPClient.kt: import anchor mismatch")
-          s = s.replace(anchor, anchor + "import okhttp3.MediaType.Companion.toMediaType\nimport okhttp3.RequestBody.Companion.toRequestBody\n")
+              raise SystemExit("MCPClient.kt: package anchor mismatch")
+          s = s.replace(anchor, anchor + "\\nimport okhttp3.MediaType.Companion.toMediaType\\nimport okhttp3.RequestBody.Companion.toRequestBody\\n")
           import re
           pattern = r'okhttp3\.RequestBody\.create\(\s*"application/json"\.toByteArray\(\)\.to okhttp3\.MediaType\.get\("application/json"\),\s*requestBody\s*\)'
           s, count = re.subn(pattern, 'requestBody.toRequestBody("application/json".toMediaType())', s)
