@@ -1386,7 +1386,7 @@ p.write_text(s)
 # Every executable action is held until the owner explicitly approves the full plan.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
-if "return action.action != Action.ERROR" not in s:
+if "private fun requiresUserConfirmation(action: Action): Boolean" not in s or "Individual actions do not trigger additional confirmation prompts." not in s or "return true" not in s:
     raise SystemExit("Universal owner-approval policy was not installed")
 p.write_text(s)
 
