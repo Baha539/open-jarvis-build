@@ -149,6 +149,79 @@ jobs:
           if s.count(old) != 1:
               raise SystemExit("TaskNodeDao.kt: query anchor mismatch")
           p.write_text(s.replace(old, new))
+          # Restore the missing Compose theme referenced throughout the UI.
+          theme = Path("source/app/src/main/java/com/openjarvis/ui/theme")
+          theme.mkdir(parents=True, exist_ok=True)
+          (theme / "Theme.kt").write_text("""package com.openjarvis.ui.theme
+
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.darkColorScheme
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.graphics.Color
+
+          object VoidColor {
+              val Violet = Color(0xFF9B7BFF)
+              val VioletDim = Color(0xFF6044A8)
+              val TextPrimary = Color(0xFFF5F3FA)
+              val TextSecondary = Color(0xFFAAA5B8)
+              val TextDisabled = Color(0xFF716C7D)
+              val Void950 = Color(0xFF08070D)
+              val Void900 = Color(0xFF100E18)
+              val Void800 = Color(0xFF191624)
+              val Void700 = Color(0xFF242033)
+              val Void600 = Color(0xFF302A42)
+              val BorderGlow = Color(0x669B7BFF)
+              val BorderSubtle = Color(0x332E2940)
+              val Cyan = Color(0xFF54D7E8)
+              val Green = Color(0xFF55D69E)
+              val Red = Color(0xFFFF647C)
+              val Amber = Color(0xFFFFC266)
+          }
+
+          @Composable
+          fun OpenJarvisTheme(content: @Composable () -> Unit) {
+              MaterialTheme(colorScheme = darkColorScheme(
+                  primary = VoidColor.Violet,
+                  secondary = VoidColor.Cyan,
+                  background = VoidColor.Void950,
+                  surface = VoidColor.Void900,
+                  onPrimary = Color.White,
+                  onBackground = VoidColor.TextPrimary,
+                  onSurface = VoidColor.TextPrimary
+              ), content = content)
+          }
+          """.replace("\\n          ", "\\n"))
+
+          # The Groq file accidentally duplicates the complete Gemini implementation.
+          p = Path("source/app/src/main/java/com/openjarvis/llm/providers/GroqProvider.kt")
+          s = p.read_text()
+          duplicate = s.find("\\nclass GeminiProvider(")
+          if duplicate >= 0:
+              s = s[:duplicate].rstrip() + "\\n"
+              p.write_text(s)
+
+          # Match Compose APIs available to the pinned dependency set.
+          for name in ["MainActivity.kt", "SettingsActivity.kt"]:
+              p = Path("source/app/src/main/java/com/openjarvis/ui") / name
+              if p.exists():
+                  s = p.read_text()
+                  if "import androidx.activity.compose.setContent" not in s:
+                      s = s.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\\nimport androidx.activity.compose.setContent")
+                  p.write_text(s)
+
+          for rel in [
+              "ui/settings/SettingsScreen.kt",
+              "ui/overlay/FloatingOverlayWidget.kt"
+          ]:
+              p = Path("source/app/src/main/java/com/openjarvis") / rel
+              s = p.read_text()
+              s = s.replace("import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft", "import androidx.compose.material.icons.filled.KeyboardArrowLeft")
+              s = s.replace("import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight", "import androidx.compose.material.icons.filled.KeyboardArrowRight")
+              s = s.replace("import androidx.compose.material.icons.automirrored.filled.KeyboardArrowUp", "import androidx.compose.material.icons.filled.KeyboardArrowUp")
+              s = s.replace("Icons.AutoMirrored.Filled.", "Icons.Filled.")
+              s = s.replace("import androidx.compose.foundation.pointerInput\\n", "")
+              p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
