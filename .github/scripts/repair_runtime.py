@@ -519,6 +519,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -570,7 +571,9 @@ object TermuxRunner {
             )
         }
         return try { withTimeout(timeoutMs) { deferred.await() } }
-        finally {
+        catch (e: TimeoutCancellationException) {
+            throw IllegalStateException("Termux did not return command output. Verify allow-external-apps=true, RUN_COMMAND permission, and that the command is still running.", e)
+        } finally {
             pending.remove(id)
             callback.cancel()
         }
