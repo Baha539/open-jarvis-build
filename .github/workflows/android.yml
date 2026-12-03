@@ -644,20 +644,20 @@ jobs:
           # Remove the final duplicate companions and use OkHttp's current media-type API.
           p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
           s = p.read_text()
-          s = re.sub(r"\\n    companion object \\{\\n        const val SOCKET_NAME = \"jarvis.port\"\\n    \\}", "", s, count=1)
+          s = re.sub(r"\n    companion object \{\n        const val SOCKET_NAME = \"jarvis.port\"\n    \}", "", s, count=1)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
           s = p.read_text()
           s = s.replace("sbn.packageName in messagingApps", 'sbn.packageName in setOf("com.whatsapp", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.instagram.android", "com.facebook.orca", "org.telegram.messenger", "com.slack", "com.discord")')
-          s = re.sub(r"\\n    companion object \\{\\n        private val messagingApps = listOf\\([\\s\\S]*?\\n    \\}\\n", "\\n", s, count=1)
+          s = re.sub(r"\n    companion object \{\n        private val messagingApps = listOf\([\s\S]*?\n    \}\n", "\n", s, count=1)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
           s = p.read_text()
-          s = s.replace("import okhttp3.RequestBody.Companion.toRequestBody\\n", "")
+          s = s.replace("import okhttp3.RequestBody.Companion.toRequestBody\n", "")
           if "import okhttp3.MediaType.Companion.toMediaType" not in s:
-              s = s.replace("import okhttp3.Request\\n", "import okhttp3.Request\\nimport okhttp3.MediaType.Companion.toMediaType\\n")
+              s = s.replace("import okhttp3.Request\n", "import okhttp3.Request\nimport okhttp3.MediaType.Companion.toMediaType\n")
           s = s.replace('okhttp3.MediaType.parse("application/json")', '"application/json".toMediaType()')
           p.write_text(s)
 
