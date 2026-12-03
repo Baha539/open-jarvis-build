@@ -1037,15 +1037,18 @@ if "import kotlinx.coroutines.launch" not in s:
     s = s.replace("package com.openjarvis.ui.settings",
                   "package com.openjarvis.ui.settings\n\nimport kotlinx.coroutines.launch", 1)
 if "val testScope = rememberCoroutineScope()" not in s:
-    state_anchor = "    var testState by remember { mutableStateOf<TestState>(TestState.Idle) }"
-    if s.count(state_anchor) != 1:
-        raise SystemExit("SettingsScreen test state anchor mismatch")
-    s = s.replace(
-        state_anchor,
-        state_anchor + "\n    val context = androidx.compose.ui.platform.LocalContext.current\n    val testScope = rememberCoroutineScope()",
-        1
-    )
-if "UniversalAdapter(context).testConnection()" not in s:
+    token = "var testState by remember"
+    pos = s.find(token)
+    if pos < 0:
+        raise SystemExit("SettingsScreen test state declaration missing")
+    line_end = s.find("\n", pos)
+    if line_end < 0:
+        raise SystemExit("SettingsScreen test state line is malformed")
+    line_start = s.rfind("\n", 0, pos) + 1
+    indent = s[line_start:pos]
+    s = s[:line_end] + "\n" + indent + "val connectionContext = androidx.compose.ui.platform.LocalContext.current\n" + indent + "val testScope = rememberCoroutineScope()" + s[line_end:]
+s = s.replace("UniversalAdapter(context).testConnection()", "UniversalAdapter(connectionContext).testConnection()")
+if "UniversalAdapter(connectionContext).testConnection()" not in s:
     raise SystemExit("SettingsScreen real connection test was not wired")
 if "provider = selectedProvider" not in s:
     raise SystemExit("SettingsScreen selected provider is not passed to test button")
