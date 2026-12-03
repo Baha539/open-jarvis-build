@@ -248,7 +248,7 @@ jobs:
           s = s.replace("private val screenReader = ScreenReader(context)",
                         "private val screenReader by lazy { ScreenReader(JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
           s = s.replace("return JarvisAccessibilityService.instance?.openAppByPackage(meta.packageName) ?: false",
-                        "val service = JarvisAccessibilityService.instance ?: return false\\n        service.openAppByPackage(meta.packageName)\\n        return true")
+                        "val service = JarvisAccessibilityService.instance ?: return false\n        service.openAppByPackage(meta.packageName)\n        return true")
           s = s.replace("fun clearContext()", "suspend fun clearContext()")
           p.write_text(s)
 
@@ -260,7 +260,7 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/agent/ProviderFallbackChain.kt")
           s = p.read_text()
           s = s.replace("import kotlinx.coroutines.flow.MutableStateFlow",
-                        "import kotlinx.coroutines.flow.MutableStateFlow\\nimport org.json.JSONException")
+                        "import kotlinx.coroutines.flow.MutableStateFlow\nimport org.json.JSONException")
           s = s.replace("val result = runCatching { provider.complete(system, user) }",
                         "val result = provider.complete(system, user)")
           s = s.replace("graphifyRepo.logProviderFailure(name, errorMsg)", "// Provider failure retained in fallback notification only.")
@@ -295,7 +295,7 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
           s = p.read_text()
           s = s.replace("import com.openjarvis.graphify.GraphifyRepository",
-                        "import com.openjarvis.graphify.GraphifyRepository\\nimport com.openjarvis.accessibility.JarvisAccessibilityService")
+                        "import com.openjarvis.graphify.GraphifyRepository\nimport com.openjarvis.accessibility.JarvisAccessibilityService")
           s = s.replace('extras.getCharSequence(Notification.EXTRA_SENDER_TEXT)', 'extras.getCharSequence(Notification.EXTRA_TITLE)')
           s = s.replace("graphifyRepo?.logNotification(\\n                    \"${parsed.packageName}: ${parsed.title}\"\\n                )",
                         "// Notification persistence is optional.")
