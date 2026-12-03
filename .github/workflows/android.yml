@@ -190,14 +190,14 @@ jobs:
                   onSurface = VoidColor.TextPrimary
               ), content = content)
           }
-          """.replace("\\n          ", "\\n"))
+          """.replace("\n          ", "\n"))
 
           # The Groq file accidentally duplicates the complete Gemini implementation.
           p = Path("source/app/src/main/java/com/openjarvis/llm/providers/GroqProvider.kt")
           s = p.read_text()
-          duplicate = s.find("\\nclass GeminiProvider(")
+          duplicate = s.find("\nclass GeminiProvider(")
           if duplicate >= 0:
-              s = s[:duplicate].rstrip() + "\\n"
+              s = s[:duplicate].rstrip() + "\n"
               p.write_text(s)
 
           # Match Compose APIs available to the pinned dependency set.
@@ -206,7 +206,7 @@ jobs:
               if p.exists():
                   s = p.read_text()
                   if "import androidx.activity.compose.setContent" not in s:
-                      s = s.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\\nimport androidx.activity.compose.setContent")
+                      s = s.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent")
                   p.write_text(s)
 
           for rel in [
