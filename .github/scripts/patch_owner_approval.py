@@ -51,64 +51,258 @@ if "is AgentState.AwaitingConfirmation -> agentState.message" not in s:
            "        is AgentState.Done -> agentState.result\n        is AgentState.AwaitingConfirmation -> agentState.message\n        is AgentState.Error -> agentState.message","overlay confirmation status text")
 p.write_text(s)
 
-p,s=read("ui/OverlayService.kt")
-if "import androidx.lifecycle.LifecycleService" not in s:
-    s=s.replace("import androidx.compose.runtime.collectAsState", "import androidx.lifecycle.LifecycleService\nimport androidx.lifecycle.ViewTreeLifecycleOwner\nimport androidx.compose.runtime.collectAsState", 1)
-s=once(s,"class OverlayService : Service() {","class OverlayService : LifecycleService() {","overlay lifecycle owner")
-imports=["import androidx.compose.ui.platform.ComposeView","import androidx.compose.ui.platform.ViewCompositionStrategy",
-"import androidx.compose.ui.platform.setContent","import com.openjarvis.ui.theme.OpenJarvisTheme","import android.provider.Settings"]
-for imp in imports:
-    if imp not in s: s=s.replace("import androidx.core.app.NotificationCompat\n","import androidx.core.app.NotificationCompat\n"+imp+"\n",1)
-if "private var overlayView: ComposeView? = null" not in s:
-    s=once(s,"    private var windowManager: WindowManager? = null\n",
-           "    private var windowManager: WindowManager? = null\n    private var overlayView: ComposeView? = null\n","overlay view field")
-if "attachOverlayWindow()" not in s:
-    s=once(s,"        startForeground(NOTIFICATION_ID, createNotification())\n",
-           "        startForeground(NOTIFICATION_ID, createNotification())\n        attachOverlayWindow()\n","overlay mount call")
-method='''    private fun attachOverlayWindow() {
-        if (!Settings.canDrawOverlays(this) || overlayView != null) return
-        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val view = ComposeView(this).apply {
-            ViewTreeLifecycleOwner.set(this, this@OverlayService)
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent {
-                OpenJarvisTheme {
-                    val state by agentCore.state.collectAsState()
-                    FloatingOverlayWidget(
-                        agentState = state,
-                        voiceManager = voiceManager,
-                        recentTasks = recentTasks,
-                        onCommand = { executeCommand(it) },
-                        onCollapse = {},
-                        onApproval = { agentCore.confirmPendingTask(it) }
-                    )
+# Use native Android views in the foreground service; this avoids a ComposeView without an Activity window owner.
+overlay_source = r'''package com.openjarvis.ui
+
+import android.app.AlertDialog
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.IBinder
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.content.Context.INPUT_METHOD_SERVICE
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.openjarvis.R
+import com.openjarvis.agent.AgentCore
+import com.openjarvis.agent.AgentState
+import com.openjarvis.bridge.SocketServer
+import com.openjarvis.graphify.GraphifyRepository
+import com.openjarvis.graphify.nodes.TaskNode
+import com.openjarvis.voice.VoiceManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class OverlayService : Service() {
+    private var windowManager: WindowManager? = null
+    private var overlayRoot: LinearLayout? = null
+    private var overlayPanel: LinearLayout? = null
+    private var commandInput: EditText? = null
+    private var statusText: TextView? = null
+    private var confirmationDialog: AlertDialog? = null
+    private lateinit var agentCore: AgentCore
+    private lateinit var voiceManager: VoiceManager
+    private lateinit var graphifyRepo: GraphifyRepository
+    private lateinit var socketServer: SocketServer
+    private var stateCollectJob: Job? = null
+    private var recentTasks = emptyList<TaskNode>()
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    override fun onCreate() {
+        super.onCreate()
+        agentCore = AgentCore(this)
+        voiceManager = VoiceManager(this)
+        graphifyRepo = GraphifyRepository(this)
+        socketServer = SocketServer(this, agentCore, graphifyRepo)
+        startForeground(NOTIFICATION_ID, createNotification())
+        attachOverlayWindow()
+        socketServer.start()
+        stateCollectJob = serviceScope.launch {
+            agentCore.state.collectLatest { state ->
+                when (state) {
+                    is AgentState.Idle -> statusText?.text = "Ready"
+                    is AgentState.Running -> statusText?.text = state.step
+                    is AgentState.Done -> statusText?.text = state.result
+                    is AgentState.Error -> statusText?.text = state.message
+                    is AgentState.AwaitingConfirmation -> {
+                        statusText?.text = "Waiting for your approval"
+                        showConfirmation(state.message)
+                    }
                 }
             }
         }
+        serviceScope.launch(Dispatchers.IO) {
+            recentTasks = graphifyRepo.getRecentTasks(10)
+            try { voiceManager.initialize() } catch (_: Exception) { }
+        }
+    }
+
+    private fun attachOverlayWindow() {
+        if (!Settings.canDrawOverlays(this) || overlayRoot != null) return
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(Color.rgb(17, 15, 27), dp(18).toFloat())
+        }
+        val pill = Button(this).apply {
+            text = "JARVIS"
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                val panel = overlayPanel ?: return@setOnClickListener
+                panel.visibility = if (panel.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE
+                if (panel.visibility == android.view.View.VISIBLE) commandInput?.requestFocus()
+            }
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = android.view.View.GONE
+            setPadding(dp(4), dp(8), dp(4), dp(4))
+        }
+        val status = TextView(this).apply {
+            text = "Ready"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            setPadding(dp(6), dp(6), dp(6), dp(8))
+        }
+        val input = EditText(this).apply {
+            hint = "Enter a command"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            minLines = 1
+            maxLines = 4
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            background = rounded(Color.rgb(42, 38, 57), dp(10).toFloat())
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val send = Button(this).apply {
+            text = "Run command"
+            setOnClickListener {
+                val command = input.text?.toString()?.trim().orEmpty()
+                if (command.isNotEmpty()) {
+                    executeCommand(command)
+                    input.setText("")
+                    try {
+                        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                            .hideSoftInputFromWindow(input.windowToken, 0)
+                    } catch (_: Exception) { }
+                }
+            }
+        }
+        panel.addView(status, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(input, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(send, LinearLayout.LayoutParams(-1, -2))
+        root.addView(pill, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(panel, LinearLayout.LayoutParams(-1, -2))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = 24 }
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(24)
+        }
         try {
-            manager.addView(view, params)
+            manager.addView(root, params)
             windowManager = manager
-            overlayView = view
+            overlayRoot = root
+            overlayPanel = panel
+            commandInput = input
+            statusText = status
         } catch (_: Exception) {
-            view.disposeComposition()
-            overlayView = null
+            overlayRoot = null
         }
     }
 
+    private fun showConfirmation(message: String) {
+        if (confirmationDialog?.isShowing == true) return
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Confirm Jarvis action plan")
+            .setMessage(message)
+            .setPositiveButton("Allow once") { _, _ -> agentCore.confirmPendingTask(true) }
+            .setNegativeButton("Cancel") { _, _ -> agentCore.confirmPendingTask(false) }
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.setOnCancelListener { agentCore.confirmPendingTask(false) }
+        dialog.setOnDismissListener { confirmationDialog = null }
+        try {
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            confirmationDialog = dialog
+            dialog.show()
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        } catch (_: Exception) {
+            confirmationDialog = null
+            agentCore.confirmPendingTask(false)
+        }
+    }
+
+    private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius
+        setStroke(dp(1), Color.rgb(90, 73, 130))
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        stateCollectJob?.cancel()
+        confirmationDialog?.dismiss()
+        confirmationDialog = null
+        overlayRoot?.let { try { windowManager?.removeView(it) } catch (_: Exception) { } }
+        overlayRoot = null
+        socketServer.stop()
+        try { voiceManager.release() } catch (_: Exception) { }
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun createNotification(): Notification {
+        val channel = NotificationChannel(
+            CHANNEL_ID, getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_LOW
+        ).apply { description = getString(R.string.notification_channel_description) }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val pendingIntent = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(getString(R.string.notification_title))
+            .setContentText(getString(R.string.notification_text))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .build()
+    }
+
+    fun getAgentCore() = agentCore
+    fun getVoiceManager() = voiceManager
+    fun getRecentTasks() = recentTasks
+
+    fun executeCommand(command: String) {
+        agentCore.executeTask(command)
+        serviceScope.launch(Dispatchers.IO) {
+            delay(1000)
+            recentTasks = graphifyRepo.getRecentTasks(10)
+        }
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "jarvis_overlay_channel"
+        private const val NOTIFICATION_ID = 1
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, OverlayService::class.java))
+        }
+    }
+}
 '''
-if "private fun attachOverlayWindow()" not in s:
-    s=once(s,"    private suspend fun initializeServices() {",method+"    private suspend fun initializeServices() {","overlay mount implementation")
-if "windowManager?.removeView(view)" not in s:
-    s=once(s,"        stateCollectJob?.cancel()\n        socketServer.stop()",
-           "        stateCollectJob?.cancel()\n        overlayView?.let { view -> try { windowManager?.removeView(view) } catch (_: Exception) {} }\n        overlayView = null\n        socketServer.stop()","overlay cleanup")
-p.write_text(s)
+p = Path("source/app/src/main/java/com/openjarvis/ui/OverlayService.kt")
+p.write_text(overlay_source)
 
 p,s=read("ui/dashboard/DashboardScreen.kt")
 if "onStartBridge = onStartOverlay" not in s and 'Button(onClick = onStartOverlay' not in s:
