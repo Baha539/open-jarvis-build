@@ -1068,22 +1068,41 @@ s = p.read_text()
 if "import kotlinx.coroutines.launch" not in s:
     s = s.replace("package com.openjarvis.ui.settings",
                   "package com.openjarvis.ui.settings\n\nimport kotlinx.coroutines.launch", 1)
-if "val testScope = rememberCoroutineScope()" not in s:
+fn_start = s.find("private fun TestConnectionButton(")
+if fn_start < 0:
+    raise SystemExit("SettingsScreen TestConnectionButton function missing")
+fn_source = s[fn_start:]
+if "val testScope = rememberCoroutineScope()" not in fn_source or "val connectionContext =" not in fn_source:
     token = "var testState by remember"
-    pos = s.find(token)
+    pos = fn_source.find(token)
     if pos < 0:
-        raise SystemExit("SettingsScreen test state declaration missing")
-    line_end = s.find("\n", pos)
+        raise SystemExit("TestConnectionButton state declaration missing")
+    line_end = fn_source.find("\n", pos)
     if line_end < 0:
-        raise SystemExit("SettingsScreen test state line is malformed")
-    line_start = s.rfind("\n", 0, pos) + 1
-    indent = s[line_start:pos]
-    s = s[:line_end] + "\n" + indent + "val connectionContext = androidx.compose.ui.platform.LocalContext.current\n" + indent + "val testScope = rememberCoroutineScope()" + s[line_end:]
+        raise SystemExit("TestConnectionButton state line is malformed")
+    line_start = fn_source.rfind("\n", 0, pos) + 1
+    indent = fn_source[line_start:pos]
+    insertion = "\n" + indent + "val connectionContext = androidx.compose.ui.platform.LocalContext.current\n" + indent + "val testScope = rememberCoroutineScope()"
+    fn_source = fn_source[:line_end] + insertion + fn_source[line_end:]
+    s = s[:fn_start] + fn_source
 s = s.replace("UniversalAdapter(context).testConnection()", "UniversalAdapter(connectionContext).testConnection()")
 if "UniversalAdapter(connectionContext).testConnection()" not in s:
     raise SystemExit("SettingsScreen real connection test was not wired")
 if "provider = selectedProvider" not in s:
     raise SystemExit("SettingsScreen selected provider is not passed to test button")
+p.write_text(s)
+
+# The TaskComposer status expression must cover the new sealed AgentState variant.
+p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
+s = p.read_text()
+if "is AgentState.AwaitingConfirmation -> agentState.message" not in s:
+    if "is AgentState.Error -> agentState.message" not in s:
+        raise SystemExit("DashboardScreen AgentState status anchor missing")
+    s = s.replace(
+        "is AgentState.Error -> agentState.message",
+        "is AgentState.Error -> agentState.message\n                  is AgentState.AwaitingConfirmation -> agentState.message",
+        1
+    )
 p.write_text(s)
 
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
