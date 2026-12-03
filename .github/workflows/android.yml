@@ -776,7 +776,7 @@ jobs:
           s, count = pattern.subn(lambda _: replacement, s, count=1)
           if count != 1:
               raise SystemExit(f"AgentCore validation regex mismatch: {count}")
-          completion_pattern = re.compile(r'(?ms)^                        executeActions\\(actions\\).*?^                        _state\\.value = AgentState\\.Done\\("done in \\$\\{latency\\}ms"\\)')
+          completion_pattern = re.compile(r'(?ms)^                        executeActions\(actions\).*?^                        _state\.value = AgentState\.Done\("done in \$\{latency\}ms"\)')
           completion_replacement = """                        executeActions(actions)
                         if (_state.value is AgentState.Error) {
                             val failure = (_state.value as AgentState.Error).message
@@ -794,7 +794,6 @@ jobs:
           s, count = completion_pattern.subn(lambda _: completion_replacement, s, count=1)
           if count != 1:
               raise SystemExit(f"AgentCore completion block regex mismatch: {count}")
-          p.write_text(s)
           p.write_text(s)
 
           print("JARVIS TASK RECOVERY PATCHES APPLIED")
