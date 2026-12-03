@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-HOST="\${QWEN3_EC2_HOST:-63.180.210.173}"
-USER="\${QWEN3_EC2_USER:-ec2-user}"
-KEY="\${QWEN3_EC2_KEY:-$HOME/Bot-Key.pem}"
+HOST="${QWEN3_EC2_HOST:-63.180.210.173}"
+USER="${QWEN3_EC2_USER:-ec2-user}"
+KEY="${QWEN3_EC2_KEY:-$HOME/Bot-Key.pem}"
 BASE="https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-autonomy-task-recovery/scripts"
 REMOTE_SCRIPT="$BASE/setup-qwen3-ec2.sh"
 
@@ -21,10 +21,10 @@ chmod 600 "$KEY"
 
 SSH=(ssh -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 SCP=(scp -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
-STATUS="$("\${SSH[@]}" "$USER@$HOST" 'cat /tmp/jarvis-qwen3-setup.status 2>/dev/null || echo NONE')"
+STATUS="$("${SSH[@]}" "$USER@$HOST" 'cat /tmp/jarvis-qwen3-setup.status 2>/dev/null || echo NONE')"
 
 if [ "$STATUS" = "FAILED" ]; then
-  "\${SSH[@]}" "$USER@$HOST" 'tail -n 100 /tmp/jarvis-qwen3-setup.log'
+  "${SSH[@]}" "$USER@$HOST" 'tail -n 100 /tmp/jarvis-qwen3-setup.log'
   echo "Previous Qwen3 setup failed; inspect the log above before retrying."
   exit 3
 fi
@@ -32,19 +32,19 @@ fi
 if [ "$STATUS" != "DONE" ] && [ "$STATUS" != "RUNNING" ]; then
   TMP_SCRIPT="$HOME/.jarvis-qwen3-setup.sh"
   curl -fsSL "$REMOTE_SCRIPT" -o "$TMP_SCRIPT"
-  "\${SCP[@]}" "$TMP_SCRIPT" "$USER@$HOST:/tmp/jarvis-qwen3-setup.sh"
-  "\${SSH[@]}" "$USER@$HOST" 'nohup bash /tmp/jarvis-qwen3-setup.sh >/tmp/jarvis-qwen3-setup.log 2>&1 </dev/null & echo $!'
+  "${SCP[@]}" "$TMP_SCRIPT" "$USER@$HOST:/tmp/jarvis-qwen3-setup.sh"
+  "${SSH[@]}" "$USER@$HOST" 'nohup bash /tmp/jarvis-qwen3-setup.sh >/tmp/jarvis-qwen3-setup.log 2>&1 </dev/null & echo $!'
 fi
 
 finished=0
 for _ in $(seq 1 120); do
-  STATUS="$("\${SSH[@]}" "$USER@$HOST" 'cat /tmp/jarvis-qwen3-setup.status 2>/dev/null || echo RUNNING')"
+  STATUS="$("${SSH[@]}" "$USER@$HOST" 'cat /tmp/jarvis-qwen3-setup.status 2>/dev/null || echo RUNNING')"
   if [ "$STATUS" = "DONE" ]; then
     finished=1
     break
   fi
   if [ "$STATUS" = "FAILED" ]; then
-    "\${SSH[@]}" "$USER@$HOST" 'tail -n 100 /tmp/jarvis-qwen3-setup.log'
+    "${SSH[@]}" "$USER@$HOST" 'tail -n 100 /tmp/jarvis-qwen3-setup.log'
     exit 4
   fi
   sleep 5
@@ -64,7 +64,7 @@ if [ -f "$PID_FILE" ]; then
     sleep 1
   fi
 fi
-nohup "\${SSH[@]}" -N -L 127.0.0.1:8080:127.0.0.1:8080 \
+nohup "${SSH[@]}" -N -L 127.0.0.1:8080:127.0.0.1:8080 \
   -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
   "$USER@$HOST" >"$HOME/.qwen3-tunnel.log" 2>&1 </dev/null &
 echo "$!" >"$PID_FILE"
