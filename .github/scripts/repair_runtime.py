@@ -1415,3 +1415,58 @@ if s.count(old_tail) != 1:
 s = s.replace(old_tail, new_tail, 1)
 p.write_text(s)
 print("FOREGROUND VOICE LISTENING RECOVERS AFTER SILENCE / NO-MATCH")
+
+
+# Make spoken STOP/NO interrupt the current action plan at the next safe action boundary.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+if "private var stopRequested" not in s:
+    anchor = "    private var workingMemory = TaskWorkingMemory()"
+    if s.count(anchor) != 1:
+        raise SystemExit("AgentCore stop flag insertion anchor mismatch")
+    s = s.replace(anchor, anchor + "\n    @Volatile private var stopRequested = false", 1)
+task_anchor = "                workingMemory = TaskWorkingMemory()\n                try {"
+if s.count(task_anchor) != 1:
+    raise SystemExit("AgentCore task reset anchor mismatch")
+s = s.replace(task_anchor, "                workingMemory = TaskWorkingMemory()\n                stopRequested = false\n                try {", 1)
+loop_anchor = "        for ((index, action) in actions.withIndex()) {\n            _state.value = AgentState.Running"
+if s.count(loop_anchor) != 1:
+    raise SystemExit("AgentCore action loop stop anchor mismatch")
+s = s.replace(
+    loop_anchor,
+    "        for ((index, action) in actions.withIndex()) {\n            if (stopRequested) {\n                _state.value = AgentState.Done(\"Stopped by user\")\n                return\n            }\n            _state.value = AgentState.Running",
+    1
+)
+stop_method = '''    fun stopCurrentTask() {
+        stopRequested = true
+        pendingConfirmationActions = null
+        pendingConfirmationCommand = null
+        _state.value = AgentState.Done("Stopped by user")
+    }
+
+'''
+if "fun stopCurrentTask()" not in s:
+    anchor = "    private fun requiresUserConfirmation("
+    if s.count(anchor) != 1:
+        raise SystemExit("AgentCore stop method insertion anchor mismatch")
+    s = s.replace(anchor, stop_method + anchor, 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+s = p.read_text()
+old_voice_route = '''                            } else {
+                                agentCore.executeTask(spokenCommand)
+                            }'''
+new_voice_route = '''                            } else if (
+                                agentState is AgentState.Running &&
+                                spokenCommand.lowercase() in setOf("стоп", "остановись", "отмени", "нет", "stop", "cancel", "no")
+                            ) {
+                                agentCore.stopCurrentTask()
+                            } else {
+                                agentCore.executeTask(spokenCommand)
+                            }'''
+if s.count(old_voice_route) != 1:
+    raise SystemExit("Voice stop routing anchor mismatch")
+s = s.replace(old_voice_route, new_voice_route, 1)
+p.write_text(s)
+print("SPOKEN STOP/NO INTERRUPTS THE ACTIVE ACTION PLAN")
