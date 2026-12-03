@@ -77,13 +77,13 @@ action_replacement = '''    private suspend fun executeActions(actions: List<Act
                         val rawUrl = workingMemory.interpolate(action.value ?: action.text ?: "").trim()
                         val uri = try { android.net.Uri.parse(rawUrl) } catch (_: Exception) { null }
                         when {
-                            uri == null || uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank() ->
+                            uri == null || (uri.scheme != "http" && uri.scheme != "https") || uri.host.isNullOrBlank() ->
                                 "Only valid HTTP/HTTPS website URLs can be opened"
                             else -> try {
                                 val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
                                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                if (intent.resolveActivity(context.packageManager) == null) "No browser is installed"
-                                else { context.startActivity(intent); null }
+                                context.startActivity(intent)
+                                null
                             } catch (e: Exception) {
                                 "Could not open website: " + (e.message ?: e.javaClass.simpleName)
                             }
@@ -95,8 +95,8 @@ action_replacement = '''    private suspend fun executeActions(actions: List<Act
                             val uri = android.net.Uri.parse("https://www.google.com/search?q=" + android.net.Uri.encode(query))
                             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
                                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            if (intent.resolveActivity(context.packageManager) == null) "No browser is installed"
-                            else { context.startActivity(intent); null }
+                            context.startActivity(intent)
+                            null
                         } catch (e: Exception) {
                             "Could not start Google search: " + (e.message ?: e.javaClass.simpleName)
                         }
