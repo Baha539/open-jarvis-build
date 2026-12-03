@@ -705,6 +705,115 @@ if ".intelligence.JarvisNotificationListener" not in ms:
     ms = ms.replace("        <service\n            android:name=\".local.DownloadService\"", service_xml + "        <service\n            android:name=\".local.DownloadService\"", 1)
 manifest.write_text(ms)
 
+
+# Expose the EC2-hosted Qwen3 OpenAI-compatible endpoint in Settings and actually test it.
+p = Path("source/app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt")
+s = p.read_text()
+s = s.replace('"Local (LlamaCpp)"\n        )', '"Local (LlamaCpp)",\n            "Qwen 3 (EC2)",\n            "Custom"\n        )', 1)
+s = s.replace('            "Custom" -> CustomProvider(baseUrl, apiKey, model)',
+              '            "Qwen 3 (EC2)" -> CustomProvider(baseUrl, apiKey, model)\n            "Custom" -> CustomProvider(baseUrl, apiKey, model)', 1)
+s = s.replace('            "Ollama (Local)" -> "llama3"',
+              '            "Ollama (Local)" -> "llama3"\n            "Qwen 3 (EC2)" -> "Qwen3-0.6B"', 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+s = p.read_text()
+s = s.replace('showBaseUrlField = selectedProvider == "Custom"',
+              'showBaseUrlField = selectedProvider == "Custom" || selectedProvider == "Qwen 3 (EC2)"', 1)
+s = s.replace('''        showBaseUrlField = selectedProvider == "Custom" || selectedProvider == "Qwen 3 (EC2)"
+    }''',
+'''        showBaseUrlField = selectedProvider == "Custom" || selectedProvider == "Qwen 3 (EC2)"
+        if (selectedProvider == "Qwen 3 (EC2)") {
+            if (baseUrl.isBlank()) baseUrl = "http://127.0.0.1:8080/v1"
+            if (model.isBlank() || model == "llama-3.1-70b-versatile") model = "Qwen3-0.6B"
+        }
+    }''', 1)
+# Pass the selected provider instead of silently saving every provider as Groq.
+s = s.replace('''                TestConnectionButton(
+                    apiKey = apiKey,''',
+'''                TestConnectionButton(
+                    provider = selectedProvider,
+                    apiKey = apiKey,''', 1)
+s = s.replace('''private fun TestConnectionButton(
+    apiKey: String,''',
+'''private fun TestConnectionButton(
+    provider: String,
+    apiKey: String,''', 1)
+s = s.replace('''            onSave("Groq", baseUrl, apiKey, model)
+            testState = TestState.Success(150)''',
+'''            onSave(provider, baseUrl, apiKey, model)
+            testState = TestState.Loading''', 1)
+# Add real connection testing instead of reporting a fabricated success.
+if "val testScope = rememberCoroutineScope()" not in s:
+    s = s.replace('''    var testState by remember { mutableStateOf<TestState>(TestState.Idle) }
+    
+    val borderColor''',
+'''    var testState by remember { mutableStateOf<TestState>(TestState.Idle) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val testScope = rememberCoroutineScope()
+
+    val borderColor''', 1)
+s = s.replace('''            onSave(provider, baseUrl, apiKey, model)
+            testState = TestState.Loading''',
+'''            onSave(provider, baseUrl, apiKey, model)
+            testState = TestState.Loading
+            testScope.launch {
+                val result = UniversalAdapter(context).testConnection()
+                testState = result.fold(
+                    onSuccess = { TestState.Success(it) },
+                    onFailure = { TestState.Error(it.message ?: "Connection failed") }
+                )
+            }''', 1)
+s = s.replace('''                Text("Failed — check key")''',
+'''                Text("Failed — " + state.message.take(60))''', 1)
+s = s.replace('''    data class Success(val ms: Long) : TestState()
+    data class Error(val message: String) : TestState()''',
+'''    data class Success(val ms: Long) : TestState()
+    data class Error(val message: String) : TestState()''', 1)
+# ProviderDot color for Qwen.
+s = s.replace('''        "Custom" to VoidColor.Violet''',
+'''        "Custom" to VoidColor.Violet,
+        "Qwen 3 (EC2)" to VoidColor.Cyan''', 1)
+p.write_text(s)
+
+# Persist provider values in the Settings UI rather than reopening with misleading defaults.
+p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+s = p.read_text()
+s = s.replace('''    onSaveProvider: (String, String, String, String) -> Unit,
+    modifier: Modifier = Modifier''',
+'''    onSaveProvider: (String, String, String, String) -> Unit,
+    initialProvider: String = "Groq",
+    initialBaseUrl: String = "",
+    initialApiKey: String = "",
+    initialModel: String = "llama-3.1-70b-versatile",
+    modifier: Modifier = Modifier''', 1)
+s = s.replace('''var selectedProvider by remember { mutableStateOf("Groq") }
+    var baseUrl by remember { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf("llama-3.1-70b-versatile") }''',
+'''var selectedProvider by remember { mutableStateOf(initialProvider) }
+    var baseUrl by remember { mutableStateOf(initialBaseUrl) }
+    var apiKey by remember { mutableStateOf(initialApiKey) }
+    var model by remember { mutableStateOf(initialModel) }''', 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/ui/SettingsActivity.kt")
+s = p.read_text()
+s = s.replace('''                    onSaveProvider = { name, baseUrl, apiKey, model ->
+                        saveProviderSettings(name, baseUrl, apiKey, model)
+                    },
+                    modifier = Modifier.fillMaxSize()''',
+'''                    onSaveProvider = { name, baseUrl, apiKey, model ->
+                        saveProviderSettings(name, baseUrl, apiKey, model)
+                    },
+                    initialProvider = prefs.getString("provider_name", "Groq") ?: "Groq",
+                    initialBaseUrl = prefs.getString("provider_base_url", "") ?: "",
+                    initialApiKey = prefs.getString("provider_api_key", "") ?: "",
+                    initialModel = prefs.getString("provider_model", "llama-3.1-70b-versatile") ?: "llama-3.1-70b-versatile",
+                    modifier = Modifier.fillMaxSize()''', 1)
+p.write_text(s)
+
+
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
