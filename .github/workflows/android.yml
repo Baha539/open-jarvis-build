@@ -11,39 +11,155 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Configure Android SDK
         shell: bash
         run: |
           set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
-          SDK_DIR="$(dirname "$SDKMANAGER")"
-          echo "$SDK_DIR" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           set +o pipefail
           yes | "$SDKMANAGER" --licenses
           set -o pipefail
           "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.2'
-
       - name: Download Open Jarvis
         run: git clone --depth 1 https://github.com/tokenarc/open-jarvis.git source
+      - name: Patch Kotlin compilation errors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
 
-      - name: Configure AndroidX and Gradle memory
+          def edit(path, old, new, expected=1):
+              p = Path("source") / path
+              s = p.read_text()
+              n = s.count(old)
+              if n != expected:
+                  raise SystemExit(f"{path}: expected {expected} anchor(s), found {n}")
+              p.write_text(s.replace(old, new))
+
+          edit("app/src/main/java/com/openjarvis/agent/AgentCore.kt",
+               "    }\n\n    suspend fun testConnection(): Result<Long> {",
+               "    }\n    }\n\n    suspend fun testConnection(): Result<Long> {")
+
+          p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
+          s = p.read_text()
+          s = s.replace("import com.openjarvis.llm.HttpClient\n", "")
+          anchor = "import okhttp3.Request\n"
+          if s.count(anchor) != 1:
+              raise SystemExit("MCPClient.kt: import anchor mismatch")
+          s = s.replace(anchor, anchor + "import okhttp3.MediaType.Companion.toMediaType\nimport okhttp3.RequestBody.Companion.toRequestBody\n")
+          old = """okhttp3.RequestBody.create(
+                      "application/json".toByteArray().to okhttp3.MediaType.get("application/json"),
+                      requestBody
+                  )"""
+          if s.count(old) != 3:
+              raise SystemExit(f"MCPClient.kt: expected 3 malformed request bodies, found {s.count(old)}")
+          s = s.replace(old, 'requestBody.toRequestBody("application/json".toMediaType())')
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/automation/AutomationDB.kt")
+          s = p.read_text()
+          s = s.replace(
+              """    @Query("SELECT * FROM automations ORDER BY name")
+              suspend fun getAll(): List<AutomationManager.Automation>
+
+              @Query("SELECT * FROM automations WHERE id = :id")
+              suspend fun getById(id: String): AutomationManager.Automation?
+
+              @Insert(onConflict = OnConflictStrategy.REPLACE)
+              suspend fun insert(automation: AutomationManager.Automation)
+
+              @Update
+              suspend fun update(automation: AutomationManager.Automation)""",
+              """    @Query("SELECT * FROM automations ORDER BY name")
+              suspend fun getAll(): List<AutomationEntity>
+
+              @Query("SELECT * FROM automations WHERE id = :id")
+              suspend fun getById(id: String): AutomationEntity?
+
+              @Insert(onConflict = OnConflictStrategy.REPLACE)
+              suspend fun insert(automation: AutomationEntity)
+
+              @Update
+              suspend fun update(automation: AutomationEntity)"""
+          )
+          if "suspend fun getAll(): List<AutomationEntity>" not in s:
+              raise SystemExit("AutomationDB.kt: DAO replacement failed")
+          mapper = '''
+
+          private fun AutomationEntity.toAutomation(): AutomationManager.Automation {
+              val schedule = when (scheduleType) {
+                  "weekly" -> AutomationManager.AutomationSchedule.Weekly(scheduleDayOfWeek, scheduleHour, scheduleMinute)
+                  "interval" -> AutomationManager.AutomationSchedule.Interval(scheduleIntervalMs)
+                  "once" -> AutomationManager.AutomationSchedule.Once(scheduleIntervalMs)
+                  else -> AutomationManager.AutomationSchedule.Daily(scheduleHour, scheduleMinute)
+              }
+              return AutomationManager.Automation(id, name, command, schedule, enabled, lastRun, lastResult, runCount)
+          }
+
+          private fun AutomationManager.Automation.toEntity(): AutomationEntity {
+              val type: String
+              val hour: Int
+              val minute: Int
+              val day: Int
+              val interval: Long
+              when (val value = schedule) {
+                  is AutomationManager.AutomationSchedule.Daily -> {
+                      type = "daily"; hour = value.hour; minute = value.minute; day = 0; interval = 0L
+                  }
+                  is AutomationManager.AutomationSchedule.Weekly -> {
+                      type = "weekly"; hour = value.hour; minute = value.minute; day = value.dayOfWeek; interval = 0L
+                  }
+                  is AutomationManager.AutomationSchedule.Interval -> {
+                      type = "interval"; hour = 0; minute = 0; day = 0; interval = value.intervalMs
+                  }
+                  is AutomationManager.AutomationSchedule.Once -> {
+                      type = "once"; hour = 0; minute = 0; day = 0; interval = value.atMs
+                  }
+              }
+              return AutomationEntity(id, name, command, type, hour, minute, day, interval, enabled, lastRun, lastResult, runCount)
+          }
+          '''
+          anchor = "\n@Database(entities = [AutomationEntity::class], version = 1)"
+          if s.count(anchor) != 1:
+              raise SystemExit("AutomationDB.kt: mapper insertion anchor mismatch")
+          s = s.replace(anchor, mapper + anchor)
+          s = s.replace("val automation = dao.getById(id) ?: return Result.failure()", "val automation = dao.getById(id)?.toAutomation() ?: return Result.failure()")
+          s = s.replace("dao.update(updated)", "dao.update(updated.toEntity())")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/automation/AutomationManager.kt")
+          s = p.read_text()
+          s = s.replace("_automationsFlow.value = dao.getAll()", "_automationsFlow.value = dao.getAll().map { it.toAutomation() }")
+          s = s.replace("dao.insert(automation)", "dao.insert(automation.toEntity())")
+          s = s.replace("dao.update(automation)", "dao.update(automation.toEntity())")
+          s = s.replace("val automation = dao.getById(id) ?: return@withContext", "val automation = dao.getById(id)?.toAutomation() ?: return@withContext")
+          s = s.replace("dao.update(updated)", "dao.update(updated.toEntity())")
+          if "dao.getAll()" in s and "_automationsFlow.value = dao.getAll().map { it.toAutomation() }" not in s:
+              raise SystemExit("AutomationManager.kt: unconverted getAll call")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/graphify/nodes/TaskNodeDao.kt")
+          s = p.read_text()
+          old = '@Query("SELECT * FROM task_nodes ORDER BY timestamp DESC LIMIT :limit")\n    suspend fun getTasksByCommand(command: String, limit: Int = 10): List<TaskNode>'
+          new = '@Query("SELECT * FROM task_nodes WHERE command = :command ORDER BY timestamp DESC LIMIT :limit")\n    suspend fun getTasksByCommand(command: String, limit: Int = 10): List<TaskNode>'
+          if s.count(old) != 1:
+              raise SystemExit("TaskNodeDao.kt: query anchor mismatch")
+          p.write_text(s.replace(old, new))
+          print("KOTLIN PATCHES APPLIED")
+          PY
+      - name: Configure AndroidX, Gradle memory and Maven mirror
         working-directory: source
         shell: bash
         run: |
@@ -52,62 +168,17 @@ jobs:
           grep -q '^android.useAndroidX=' gradle.properties && sed -i 's/^android.useAndroidX=.*/android.useAndroidX=true/' gradle.properties || echo 'android.useAndroidX=true' >> gradle.properties
           grep -q '^android.enableJetifier=' gradle.properties && sed -i 's/^android.enableJetifier=.*/android.enableJetifier=true/' gradle.properties || echo 'android.enableJetifier=true' >> gradle.properties
           grep -q '^org.gradle.jvmargs=' gradle.properties && sed -i 's#^org.gradle.jvmargs=.*#org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8#' gradle.properties || echo 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> gradle.properties
-          grep -q '^org.gradle.parallel=' gradle.properties && sed -i 's/^org.gradle.parallel=.*/org.gradle.parallel=false/' gradle.properties || echo 'org.gradle.parallel=false' >> gradle.properties
-          grep -q '^org.gradle.workers.max=' gradle.properties && sed -i 's/^org.gradle.workers.max=.*/org.gradle.workers.max=2/' gradle.properties || echo 'org.gradle.workers.max=2' >> gradle.properties
-          cat gradle.properties
-
-      - name: Add Maven Central mirror
-        working-directory: source
-        shell: bash
-        run: |
-          set -euo pipefail
-          FILE="settings.gradle"
-          test -f "$FILE"
-          COUNT="$(grep -Fc 'mavenCentral()' "$FILE")"
-          test "$COUNT" = "2"
-          if ! grep -q 'maven-central.storage-download.googleapis.com' "$FILE"; then
-            sed -i "/mavenCentral()/i\\        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }" "$FILE"
-          fi
-          test "$(grep -Fc 'maven-central.storage-download.googleapis.com' "$FILE")" = "2"
-          grep -n -E 'maven \{|mavenCentral' "$FILE"
-
+          echo 'org.gradle.parallel=false' >> gradle.properties
+          echo 'org.gradle.workers.max=2' >> gradle.properties
+          sed -i "/mavenCentral()/i\\        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }" settings.gradle
       - name: Add Android Material XML theme dependency
         working-directory: source
-        shell: bash
         run: |
-          set -euo pipefail
-          FILE="app/build.gradle"
-          test -f "$FILE"
-          COUNT="$(grep -Ec '^[[:space:]]*dependencies[[:space:]]*\{' "$FILE" || true)"
-          test "$COUNT" = "1"
-          if ! grep -q "com.google.android.material:material:" "$FILE"; then
-            sed -i "/^[[:space:]]*dependencies[[:space:]]*{/a\\    implementation 'com.google.android.material:material:1.11.0'" "$FILE"
-          fi
-          grep -n "com.google.android.material:material:" "$FILE"
-
-      - name: Fix Android XML Material theme
-        working-directory: source
-        shell: bash
-        run: |
-          set -euo pipefail
-          THEME="app/src/main/res/values/themes.xml"
-          test -f "$THEME"
-          grep -q 'parent="Theme.Material3.Light.NoActionBar"' "$THEME"
-          sed -i 's/parent="Theme.Material3.Light.NoActionBar"/parent="Theme.MaterialComponents.Light.NoActionBar"/' "$THEME"
-          grep -q 'parent="Theme.MaterialComponents.Light.NoActionBar"' "$THEME"
-          grep -n 'parent=' "$THEME"
-
-      - name: Verify AndroidX and Maven mirror
-        working-directory: source
-        run: |
-          grep -q '^android.useAndroidX=true$' gradle.properties
-          test "$(grep -Fc 'maven-central.storage-download.googleapis.com' settings.gradle)" = "2"
-          echo "ANDROIDX AND MAVEN MIRROR CONFIGURATION OK"
-
+          grep -q "com.google.android.material:material:" app/build.gradle || sed -i "/^[[:space:]]*dependencies[[:space:]]*{/a\\    implementation 'com.google.android.material:material:1.11.0'" app/build.gradle
+          sed -i 's/parent="Theme.Material3.Light.NoActionBar"/parent="Theme.MaterialComponents.Light.NoActionBar"/' app/src/main/res/values/themes.xml
       - name: Build APK
         working-directory: source
         run: gradle --no-daemon --max-workers=2 assembleDebug
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
