@@ -52,6 +52,9 @@ if "is AgentState.AwaitingConfirmation -> agentState.message" not in s:
 p.write_text(s)
 
 p,s=read("ui/OverlayService.kt")
+if "import androidx.lifecycle.LifecycleService" not in s:
+    s=s.replace("import androidx.compose.runtime.collectAsState", "import androidx.lifecycle.LifecycleService\nimport androidx.lifecycle.ViewTreeLifecycleOwner\nimport androidx.compose.runtime.collectAsState", 1)
+s=once(s,"class OverlayService : Service() {","class OverlayService : LifecycleService() {","overlay lifecycle owner")
 imports=["import androidx.compose.ui.platform.ComposeView","import androidx.compose.ui.platform.ViewCompositionStrategy",
 "import androidx.compose.ui.platform.setContent","import com.openjarvis.ui.theme.OpenJarvisTheme","import android.provider.Settings"]
 for imp in imports:
@@ -66,6 +69,7 @@ method='''    private fun attachOverlayWindow() {
         if (!Settings.canDrawOverlays(this) || overlayView != null) return
         val manager = getSystemService(WINDOW_SERVICE) as WindowManager
         val view = ComposeView(this).apply {
+            ViewTreeLifecycleOwner.set(this, this@OverlayService)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 OpenJarvisTheme {
