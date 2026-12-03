@@ -796,6 +796,97 @@ jobs:
               raise SystemExit(f"AgentCore completion block regex mismatch: {count}")
           p.write_text(s)
 
+          # Execute every independent step; record failures without aborting the remaining plan.
+          p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+          s = p.read_text()
+          action_pattern = re.compile(r'(?ms)^    private suspend fun executeActions\\(actions: List<Action>\\) \\{.*?^    private fun findPackageByLabel')
+          action_replacement = '''    private suspend fun executeActions(actions: List<Action>) {
+        val failures = mutableListOf<String>()
+        for ((index, action) in actions.withIndex()) {
+            _state.value = AgentState.Running("action ${index + 1}/${actions.size}")
+            val failure = try {
+                when (action.action) {
+                    Action.OPEN_APP -> {
+                        val service = JarvisAccessibilityService.instance
+                        val packageName = action.packageName ?: action.label?.let { findPackageByLabel(it) }
+                        when {
+                            service == null -> "Accessibility service is not enabled"
+                            packageName.isNullOrBlank() -> "App not found: ${action.label ?: "unknown"}"
+                            context.packageManager.getLaunchIntentForPackage(packageName) == null -> "App cannot be launched: $packageName"
+                            else -> { service.openAppByPackage(packageName); graphifyRepo.logAppOpened(packageName, action.label ?: packageName); null }
+                        }
+                    }
+                    Action.TAP -> {
+                        val text = action.text
+                        when {
+                            JarvisAccessibilityService.instance == null -> "Accessibility service is not enabled"
+                            text.isNullOrBlank() -> "Tap action has no target text"
+                            JarvisAccessibilityService.instance?.tapByText(text) == true -> null
+                            else -> "Could not tap: $text"
+                        }
+                    }
+                    Action.TYPE, Action.CLEAR_TYPE -> {
+                        val value = action.value
+                        when {
+                            JarvisAccessibilityService.instance == null -> "Accessibility service is not enabled"
+                            value == null -> "Type action has no value"
+                            JarvisAccessibilityService.instance?.typeText(value) == true -> null
+                            else -> "Could not type into the focused field"
+                        }
+                    }
+                    Action.PRESS_BACK -> if (JarvisAccessibilityService.instance?.pressBack() == true) null else "Back action failed"
+                    Action.PRESS_HOME -> if (JarvisAccessibilityService.instance?.pressHome() == true) null else "Home action failed"
+                    Action.PRESS_RECENTS -> if (JarvisAccessibilityService.instance?.pressRecents() == true) null else "Recents action failed"
+                    Action.WAIT_FOR -> {
+                        val target = action.text
+                        if (target.isNullOrBlank()) "wait_for has no target text" else {
+                            val deadline = System.currentTimeMillis() + action.timeoutMs.coerceIn(250L, 15000L)
+                            var found = false
+                            while (System.currentTimeMillis() < deadline && !found) {
+                                found = screenReader.extractAllText().contains(target, ignoreCase = true)
+                                if (!found) kotlinx.coroutines.delay(250)
+                            }
+                            if (found) null else "Timed out waiting for: $target"
+                        }
+                    }
+                    Action.READ_SCREEN, Action.EXTRACT_TEXT -> {
+                        val key = action.outputKey ?: "screen_text"
+                        workingMemory.set(key, screenReader.extractAllText())
+                        null
+                    }
+                    Action.AI_PROMPT -> {
+                        val packageName = action.packageName
+                        val meta = packageName?.let { AIApps.KNOWN_AI_APPS[it] }
+                        if (meta == null) "Unsupported or unknown AI app: ${packageName ?: "missing package"}" else {
+                            aiAppInteractor.openAIApp(meta)
+                            kotlinx.coroutines.delay(2000)
+                            aiAppInteractor.typePrompt(workingMemory.interpolate(action.prompt ?: ""))
+                            kotlinx.coroutines.delay(1000)
+                            val response = aiAppInteractor.waitForResponse()
+                            action.outputKey?.let { workingMemory.set(it, response) }
+                            if (response.isBlank()) "AI app returned no readable response" else null
+                        }
+                    }
+                    Action.ERROR -> action.message ?: "The model marked this step as blocked"
+                    else -> "Action is not implemented by the current Android executor: ${action.action}"
+                }
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            }
+            if (failure != null) failures += "step ${index + 1} (${action.action}): $failure"
+            kotlinx.coroutines.delay(300)
+        }
+        if (failures.isNotEmpty()) {
+            _state.value = AgentState.Error("Partial execution; remaining steps were attempted. " + failures.joinToString(" | ").take(1800))
+        }
+    }
+
+    private fun findPackageByLabel'''
+          s, count = action_pattern.subn(lambda _: action_replacement, s, count=1)
+          if count != 1:
+              raise SystemExit(f"AgentCore executor replacement mismatch: {count}")
+          p.write_text(s)
+
           print("JARVIS TASK RECOVERY PATCHES APPLIED")
           print("KOTLIN PATCHES APPLIED")
           PY
