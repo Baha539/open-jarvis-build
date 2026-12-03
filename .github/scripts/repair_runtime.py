@@ -686,6 +686,25 @@ s = s.replace(run_anchor, run_case, 1)
 p.write_text(s)
 
 
+
+# Register notification access as an explicit Android special-access service.
+manifest = Path("source/app/src/main/AndroidManifest.xml")
+ms = manifest.read_text()
+if ".intelligence.JarvisNotificationListener" not in ms:
+    service_xml = '''        <service
+            android:name=".intelligence.JarvisNotificationListener"
+            android:label="Jarvis Notification Access"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+'''
+    ms = ms.replace("        <service\n            android:name=\".local.DownloadService\"", service_xml + "        <service\n            android:name=\".local.DownloadService\"", 1)
+manifest.write_text(ms)
+
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
