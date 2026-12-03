@@ -63,24 +63,7 @@ read CX PILL_Y CX2 INPUT_Y < "$GITHUB_WORKSPACE/jarvis-tap-coordinates.txt"
 # Open the pill, type a harmless test command, hide the keyboard, then submit it.
 adb shell input tap "$CX" "$PILL_Y"
 sleep 1
-adb shell uiautomator dump /sdcard/jarvis-input-ui.xml >/dev/null 2>&1
-adb pull /sdcard/jarvis-input-ui.xml "$GITHUB_WORKSPACE/jarvis-input-ui.xml" >/dev/null
-python3 - <<'PY'
-import xml.etree.ElementTree as ET
-root = ET.parse("jarvis-input-ui.xml").getroot()
-node = next((n for n in root.iter("node") if n.attrib.get("class") == "android.widget.EditText"), None)
-if node is None:
-    raise SystemExit("Overlay command input is not visible")
-bounds = node.attrib.get("bounds", "")
-import re
-m = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", bounds)
-if not m:
-    raise SystemExit("Cannot read command input bounds: " + bounds)
-x1,y1,x2,y2 = map(int,m.groups())
-open("jarvis-input-coordinate.txt","w").write(f"{(x1+x2)//2} {(y1+y2)//2}")
-PY
-read INPUT_X INPUT_Y < "$GITHUB_WORKSPACE/jarvis-input-coordinate.txt"
-adb shell input tap "$INPUT_X" "$INPUT_Y"
+adb shell input tap "$CX2" "$INPUT_Y"
 adb shell input text 'approval_test'
 sleep 1
 adb shell input keyevent 4
@@ -91,7 +74,7 @@ adb pull /sdcard/jarvis-command-ui.xml "$GITHUB_WORKSPACE/jarvis-command-ui.xml"
 python3 - <<'PY'
 import re
 xml = open("jarvis-command-ui.xml", encoding="utf-8").read()
-m = re.search(r'<node[^>]*text="Run command"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+m = re.search(r'<node[^>]*text="Run command"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"', xml)
 if not m:
     raise SystemExit("Run command button is not visible in the overlay UI hierarchy")
 x1,y1,x2,y2 = map(int, m.groups())

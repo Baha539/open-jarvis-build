@@ -994,5 +994,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: open-jarvis-startup-log
-          path: startup-logcat.txt
+          path: |
+            startup-logcat.txt
+            startup-before-input.txt
+            startup-logcat.txt
+            services.txt
+            window-dump.txt
+            accessibility-setting.txt
+            overlay-appop.txt
+            overlay-appops.txt
+            jarvis-failure-ui.xml
+            jarvis-input-ui.xml
+            jarvis-command-ui.xml
           if-no-files-found: ignore
