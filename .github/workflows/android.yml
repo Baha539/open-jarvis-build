@@ -681,6 +681,16 @@ jobs:
           s = re.sub(r"(?m)^import okhttp3\..*(?:toRequestBody|toMediaType).*\n", "", s)
           p.write_text(s)
 
+          p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
+          s = p.read_text()
+          s = re.sub(r"(?m)^import okhttp3\..*(?:toRequestBody|toMediaType).*\n", "", s)
+          s = s.replace("package com.openjarvis.mcp\n",
+                        "package com.openjarvis.mcp\n\nimport okhttp3.MediaType.Companion.toMediaType\nimport okhttp3.RequestBody.Companion.toRequestBody\n")
+          s = s.replace('okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), requestBody)',
+                        'requestBody.toRequestBody("application/json".toMediaType())')
+          s = s.replace('okhttp3.MediaType.parse("application/json")', '"application/json".toMediaType()')
+          p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
