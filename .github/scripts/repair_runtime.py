@@ -1580,17 +1580,13 @@ elif execute_anchor_count == 0 and ("val executionError = _state.value as? Agent
 else:
     raise SystemExit("AgentCore execution-result anchor mismatch: expected original or prior error-state patch, found " + str(execute_anchor_count))
 
-# Include Russian destructive/financial terms in the confirmation classifier.
-old_impact = r'''            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"'''
-new_impact = r'''            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|купить|покупка|продать|продажа|обмен|перевести|перевод|вывести|отправить|оплатить|плат[её]ж|удалить|удаление|очистить|форматировать|перезагрузить|выключить|опубликовать|подтвердить|одобрить|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"'''
-impact_anchor_count = s.count(old_impact)
-if impact_anchor_count == 1:
-    s = s.replace(old_impact, new_impact, 1)
-elif "купить|покупка" in s:
-    print("RUSSIAN HIGH-IMPACT TERMS ALREADY PRESENT")
-else:
-    raise SystemExit("Confirmation classifier anchor mismatch: expected original or updated classifier, found " + str(impact_anchor_count))
+# Universal owner approval replaces keyword-based confirmation classification.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+if "return action.action != Action.ERROR" not in s:
+    raise SystemExit("Universal owner-approval policy missing from AgentCore")
 p.write_text(s)
+print("UNIVERSAL OWNER APPROVAL VERIFIED")
 
 # Keep private app data out of Android cloud/device-transfer backups.
 manifest = Path("source/app/src/main/AndroidManifest.xml")
