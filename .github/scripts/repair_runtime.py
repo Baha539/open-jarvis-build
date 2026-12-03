@@ -1488,3 +1488,87 @@ if count != 1:
     raise SystemExit("AgentCore broad refusal prompt anchor mismatch: expected 1, found " + str(count))
 p.write_text(s.replace(old_rule, new_rule, 1))
 print("REPLACED BROAD REFUSAL PROMPT WITH CONCRETE TASK-ANALYSIS RULES")
+
+
+# Retry one malformed model response before surfacing a parser error.
+# This repairs formatting failures; it does not override provider-side policy decisions.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+old_validation = '''                        val validation = LLMResponseValidator.validate(rawJson)
+                        val rawForParsing = if (!validation.isValid && validation.errors.isNotEmpty()) {
+                            _state.value = AgentState.Error("Invalid response: ${validation.errors.first()}")
+                            graphifyRepo.logTask(cleanCommand, "failed: validation error", "", 0)
+                            return@fold
+                        } else {
+                            rawJson
+                        }'''
+new_validation = r'''                        var rawForParsing = rawJson
+                        var validation = LLMResponseValidator.validate(rawForParsing)
+                        if (!validation.isValid) {
+                            val retryResult = universalAdapter.complete(
+                                fullSystem,
+                                "$cleanCommand\n\nReturn a valid JSON array of supported actions only. If an action cannot be performed, return a concrete technical error."
+                            )
+                            val retryText = retryResult.getOrNull()
+                            if (retryText != null) {
+                                val retryValidation = LLMResponseValidator.validate(retryText)
+                                if (retryValidation.isValid) {
+                                    rawForParsing = retryText
+                                    validation = retryValidation
+                                }
+                            }
+                        }
+                        if (!validation.isValid) {
+                            _state.value = AgentState.Error("Invalid response: " + validation.errors.firstOrNull().orEmpty())
+                            graphifyRepo.logTask(cleanCommand, "failed: validation error", "", 0)
+                            return@fold
+                        }'''
+if s.count(old_validation) != 1:
+    raise SystemExit("AgentCore validation retry anchor mismatch: expected 1, found " + str(s.count(old_validation)))
+s = s.replace(old_validation, new_validation, 1)
+
+# Do not overwrite a failed/partial action execution with a false "Done" state.
+old_execute_success = '''                        executeActions(actions)
+
+                        graphifyRepo.logTask(
+                            cleanCommand = cleanCommand,'''
+new_execute_success = '''                        executeActions(actions)
+                        val executionError = _state.value as? AgentState.Error
+                        if (executionError != null) {
+                            graphifyRepo.logTask(
+                                cleanCommand,
+                                "partial execution: " + executionError.message,
+                                universalAdapter.getProviderName(),
+                                latency
+                            )
+                            return@fold
+                        }
+
+                        graphifyRepo.logTask(
+                            cleanCommand = cleanCommand,'''
+if s.count(old_execute_success) != 1:
+    raise SystemExit("AgentCore execution-result anchor mismatch: expected 1, found " + str(s.count(old_execute_success)))
+s = s.replace(old_execute_success, new_execute_success, 1)
+
+# Include Russian destructive/financial terms in the confirmation classifier.
+old_impact = r'''            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"'''
+new_impact = r'''            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|купить|покупка|продать|продажа|обмен|перевести|перевод|вывести|отправить|оплатить|плат[её]ж|удалить|удаление|очистить|форматировать|перезагрузить|выключить|опубликовать|подтвердить|одобрить|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"'''
+if s.count(old_impact) != 1:
+    raise SystemExit("Confirmation classifier anchor mismatch: expected 1, found " + str(s.count(old_impact)))
+s = s.replace(old_impact, new_impact, 1)
+p.write_text(s)
+
+# Keep private app data out of Android cloud/device-transfer backups.
+manifest = Path("source/app/src/main/AndroidManifest.xml")
+ms = manifest.read_text()
+if 'android:allowBackup="true"' in ms:
+    if ms.count('android:allowBackup="true"') != 1:
+        raise SystemExit("Manifest allowBackup anchor is ambiguous")
+    ms = ms.replace('android:allowBackup="true"', 'android:allowBackup="false"', 1)
+elif 'android:allowBackup="false"' not in ms:
+    raise SystemExit("Manifest allowBackup setting was not found")
+manifest.write_text(ms)
+print("RETRIED ONE MALFORMED LLM RESPONSE")
+print("PRESERVED EXECUTION FAILURE STATE")
+print("ADDED RUSSIAN HIGH-IMPACT CONFIRMATION TERMS")
+print("DISABLED ANDROID APP DATA BACKUP")
