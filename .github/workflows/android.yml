@@ -534,6 +534,23 @@ jobs:
                          '.post(requestBody.toRequestBody("application/json".toMediaType()))', s)
           p.write_text(s)
 
+          # Final fixes for remaining type mismatches.
+          p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+          s = p.read_text()
+          s = s.replace("private val screenReader = ScreenReader(context)", "private val screenReader by lazy { ScreenReader(JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
+          s = p.read_text().replace('json.optJSONArray("result")?.optJSONArray("tools")', 'json.optJSONObject("result")?.optJSONArray("tools")')
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/builder/AppBuilderMode.kt")
+          s = p.read_text()
+          if "enum class Complexity" not in s:
+              s = s.replace("    sealed class BuildState {", "    enum class Complexity { SIMPLE, MEDIUM, COMPLEX }\n\n    sealed class BuildState {", 1)
+          s = s.replace("val complexity: Complexity", "val complexity: AppBuilderMode.Complexity")
+          p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
