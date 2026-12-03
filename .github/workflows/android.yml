@@ -726,6 +726,16 @@ jobs:
               s = s.replace(marker, guidance + marker, 1)
               p.write_text(s)
 
+          # Replace the upstream blanket abort rule with step-level recovery.
+          p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+          s = p.read_text()
+          old_rule = '- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]'
+          new_rule = '- If one step cannot be performed, report that specific blocker and continue independent executable steps. Do not abandon the entire task because of one blocked step.'
+          if s.count(old_rule) != 1:
+              raise SystemExit(f"AgentCore task rule anchor mismatch: {s.count(old_rule)}")
+          s = s.replace(old_rule, new_rule, 1)
+          p.write_text(s)
+
           p = Path("source/app/src/main/java/com/openjarvis/agent/PromptSanitizer.kt")
           p.write_text("""package com.openjarvis.agent
 
