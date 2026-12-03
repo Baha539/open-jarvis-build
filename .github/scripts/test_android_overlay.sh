@@ -10,10 +10,17 @@ adb install -r "$APK"
 adb shell am force-stop com.openjarvis
 
 adb shell appops set com.openjarvis SYSTEM_ALERT_WINDOW allow
-# Android stores accessibility components in fully-qualified ComponentName form.
+# Verify the built APK manifest directly. "dumpsys package" is not a reliable
+# manifest inspection interface across Android API levels and can omit services.
 SERVICE_COMPONENT='com.openjarvis/com.openjarvis.accessibility.JarvisAccessibilityService'
-if ! adb shell dumpsys package com.openjarvis | grep -Fq 'com.openjarvis.accessibility.JarvisAccessibilityService'; then
-  echo "JarvisAccessibilityService is missing from the installed APK manifest" >&2
+APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
+AAPT="$ANDROID_HOME/build-tools/34.0.0/aapt"
+test -s "$APK" || { echo "Debug APK missing: $APK" >&2; exit 1; }
+test -x "$AAPT" || { echo "aapt missing: $AAPT" >&2; exit 1; }
+MANIFEST_DUMP="$("$AAPT" dump xmltree "$APK" AndroidManifest.xml)"
+if ! grep -Fq 'com.openjarvis.accessibility.JarvisAccessibilityService' <<< "$MANIFEST_DUMP"; then
+  echo "JarvisAccessibilityService is missing from the packaged APK manifest" >&2
+  "$AAPT" dump xmltree "$APK" AndroidManifest.xml >&2
   exit 1
 fi
 adb shell settings put secure enabled_accessibility_services "$SERVICE_COMPONENT"
