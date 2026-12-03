@@ -395,14 +395,12 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
           s = p.read_text()
-          s = re.sub(r"\n    companion object \{\n        const val SOCKET_NAME = \"jarvis.port\"\n    \}\n", "\n", s)
           s = s.replace("private const val SOCKET_NAME = \"jarvis.port\"", "const val SOCKET_NAME = \"jarvis.port\"")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
           s = p.read_text()
           s = s.replace("graphifyRepo?.logNotification(\n                    \"${parsed.packageName}: ${parsed.title}\"\n                )", "Unit")
-          s = re.sub(r"\n    companion object \{\n        private val messagingApps = listOf\(([\s\S]*?)\n        \}\n\}", 
                      lambda m: "\n    private val messagingApps = listOf(" + m.group(1) + "\n        )\n}", s, count=1)
           p.write_text(s)
 
@@ -561,14 +559,12 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/local/ModelManager.kt")
           s = p.read_text().replace("_state.value = ModelState.Loading\n", "_state.value = ModelState.Loading(tier)\n")
-          s = s.replace("_state.value = ModelState.Loading", "_state.value = ModelState.Loading(tier)")
           s = s.replace("ModelStateLoaded(tier)", "ModelState.Loaded(tier)")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
           s = p.read_text()
           s = s.replace("sbn.packageName in messagingApps", 'sbn.packageName in setOf("com.whatsapp", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.instagram.android", "com.facebook.orca", "org.telegram.messenger", "com.slack", "com.discord")')
-          s = re.sub(r"\n    companion object \{\s*private val messagingApps = listOf\([\s\S]*?\n    \}\n\}", "\n}", s, count=1)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
