@@ -931,6 +931,7 @@ jobs:
           # Applies the versioned runtime and voice integration patches.
           # Includes Termux RUN_COMMAND, Qwen3 provider wiring, and owner confirmation.
           # Re-run after patcher syntax and Settings validation corrections.
+          # Validate Termux command execution and explicit confirmation flow.
           python3 .github/scripts/repair_runtime.py
 
       - name: Configure AndroidX, Gradle memory and Maven mirror
