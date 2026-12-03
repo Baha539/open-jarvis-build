@@ -22,8 +22,10 @@ p.write_text(s)
 p,s=read("ui/overlay/FloatingOverlayWidget.kt")
 for imp in ["import androidx.compose.material3.AlertDialog\n","import androidx.compose.material3.Button\n","import androidx.compose.material3.TextButton\n"]:
     if imp not in s: s=s.replace("import androidx.compose.material3.Icon\n",imp+"import androidx.compose.material3.Icon\n",1)
-s=once(s,"    onCollapse: () -> Unit,\n    modifier: Modifier = Modifier\n)",
-       "    onCollapse: () -> Unit,\n    onApproval: (Boolean) -> Unit = {},\n    modifier: Modifier = Modifier\n)","overlay approval callback")
+sig_anchor="fun FloatingOverlayWidget("
+start=s.index(sig_anchor)
+pos=s.index("    onCollapse: () -> Unit,\n    modifier: Modifier = Modifier\n)",start)
+s=s[:pos]+s[pos:].replace("    onCollapse: () -> Unit,\n    modifier: Modifier = Modifier\n)","    onCollapse: () -> Unit,\n    onApproval: (Boolean) -> Unit = {},\n    modifier: Modifier = Modifier\n)",1)
 if "val confirmationState = agentState as? AgentState.AwaitingConfirmation" not in s:
     s=once(s,"    }\n}\n\n@Composable\nprivate fun CollapsedPill(",
 '''    }
