@@ -498,7 +498,7 @@ cli.chmod(0o755)
 # Declare Termux package visibility so the bridge can resolve its real Linux UID.
 manifest=ROOT.parents[2]/"AndroidManifest.xml"
 ms=manifest.read_text()
-accessibility_exported_anchor = 'android:name=".accessibility.JarvisAccessibilityService"\\n            android:exported="false"'
+accessibility_exported_anchor = 'android:name=".accessibility.JarvisAccessibilityService"' + chr(10) + '            android:exported="false"'
 if ms.count(accessibility_exported_anchor) != 1:
     raise SystemExit("accessibility service manifest export anchor mismatch")
 ms = ms.replace(accessibility_exported_anchor,
