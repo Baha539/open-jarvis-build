@@ -953,6 +953,40 @@ if n != 1:
 p.write_text(s)
 
 
+
+# Keep the confirmation state exhaustive in the socket bridge and legacy overlay widgets.
+p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
+s = p.read_text()
+s = s.replace('''                              is AgentState.Error -> {
+                                  writer.println("{\\"requestId\\":\\"" + requestId + "\\",\\"status\\":\\"error\\",\\"result\\":\\"" + escapeJson(state.message) + "\\"}")
+                                  writer.flush()
+                                  cancel()
+                              }
+                              is AgentState.Idle -> Unit''',
+'''                              is AgentState.Error -> {
+                                  writer.println("{\\"requestId\\":\\"" + requestId + "\\",\\"status\\":\\"error\\",\\"result\\":\\"" + escapeJson(state.message) + "\\"}")
+                                  writer.flush()
+                                  cancel()
+                              }
+                              is AgentState.AwaitingConfirmation -> {
+                                  writer.println("{\\"requestId\\":\\"" + requestId + "\\",\\"status\\":\\"awaiting_confirmation\\",\\"result\\":\\"" + escapeJson(state.message) + "\\"}")
+                                  writer.flush()
+                              }
+                              is AgentState.Idle -> Unit''', 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
+s = p.read_text()
+s = s.replace("is AgentState.Error -> VoidColor.Red\n    }",
+              "is AgentState.Error -> VoidColor.Red\n        is AgentState.AwaitingConfirmation -> VoidColor.Amber\n    }")
+s = s.replace("is AgentState.Error -> agentState.message\n        else -> \"\"",
+              "is AgentState.Error -> agentState.message\n        is AgentState.AwaitingConfirmation -> agentState.message\n        else -> \"\"")
+s = s.replace("is AgentState.Error -> VoidColor.Red\n    }",
+              "is AgentState.Error -> VoidColor.Red\n        is AgentState.AwaitingConfirmation -> VoidColor.Amber\n    }")
+s = s.replace("is AgentState.Error -> \"✗ $stepText\"\n                else -> \"\"",
+              "is AgentState.Error -> \"✗ $stepText\"\n                is AgentState.AwaitingConfirmation -> \"! approval needed\"\n                else -> \"\"")
+p.write_text(s)
+
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
