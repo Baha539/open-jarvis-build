@@ -134,7 +134,6 @@ class OverlayService : Service() {
         }
         serviceScope.launch(Dispatchers.IO) {
             recentTasks = graphifyRepo.getRecentTasks(10)
-            try { voiceManager.initialize() } catch (_: Exception) { }
         }
     }
 
@@ -469,6 +468,7 @@ assert "onApproval(true)" in ui and "onApproval(false)" in ui
 assert "agentCore.confirmPendingTask(true)" in svc and "agentCore.confirmPendingTask(false)" in svc
 assert "showConfirmation(state.message)" in svc and "manager.addView(root, params)" in svc
 assert "EditText(this)" in svc and "Run command" in svc
+assert "voiceManager.initialize()" not in svc
 assert "onStartBridge = onStartOverlay" in dash or "Button(onClick = onStartOverlay" in dash
 assert "Auto-proceeds in" not in (ROOT/"agent/RiskyActionConfirmation.kt").read_text()
 bridge=(ROOT/"bridge/SocketServer.kt").read_text()
