@@ -1,5 +1,4 @@
-name: .github/workflows/android.yml
-Build Open Jarvis APK
+name: Build Open Jarvis APK
 
 on:
   workflow_dispatch:
