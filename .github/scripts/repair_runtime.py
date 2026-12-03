@@ -1587,7 +1587,7 @@ else:
 # Universal owner approval replaces keyword-based confirmation classification.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
-if "return action.action != Action.ERROR" not in s:
+if "private fun requiresUserConfirmation(action: Action): Boolean" not in s or "Individual actions do not trigger additional confirmation prompts." not in s or "return true" not in s:
     raise SystemExit("Universal owner-approval policy missing from AgentCore")
 p.write_text(s)
 print("ONE-TIME OWNER APPROVAL POLICY VERIFIED")
