@@ -872,7 +872,7 @@ method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
         if (action.action !in setOf(Action.TAP, Action.TYPE, Action.CLEAR_TYPE, Action.RUN_COMMAND)) return false
         val payload = listOfNotNull(action.text, action.value, action.label).joinToString(" ")
         val highImpact = Regex(
-            "(?i)\\\\b(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|rm\\\\s+-rf|mkfs|dd\\\\s+if=|drop\\\\s+database|delete\\\\s+from|git\\\\s+push\\\\s+--force|sudo)\\\\b"
+            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"
         )
         return highImpact.containsMatchIn(payload)
     }
