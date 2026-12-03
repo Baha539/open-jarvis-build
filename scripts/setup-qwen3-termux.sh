@@ -54,6 +54,8 @@ if [ "$finished" -ne 1 ]; then
   exit 5
 fi
 
+"${SSH[@]}" "$USER@$HOST" 'sudo systemctl start qwen3.service'
+
 PID_FILE="$HOME/.qwen3-tunnel.pid"
 if [ -f "$PID_FILE" ]; then
   OLD_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
