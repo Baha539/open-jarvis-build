@@ -1572,7 +1572,7 @@ new_execute_success = '''                        executeActions(actions)
 execute_anchor_count = s.count(old_execute_success)
 if execute_anchor_count == 1:
     s = s.replace(old_execute_success, new_execute_success, 1)
-elif execute_anchor_count == 0 and "val executionError = _state.value as? AgentState.Error" in s:
+elif execute_anchor_count == 0 and ("val executionError = _state.value as? AgentState.Error" in s or "if (_state.value is AgentState.Error)" in s):
     print("EXECUTION FAILURE STATE ALREADY PRESERVED BY EARLIER STEP")
 else:
     raise SystemExit("AgentCore execution-result anchor mismatch: expected original or prior error-state patch, found " + str(execute_anchor_count))
