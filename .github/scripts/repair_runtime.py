@@ -823,6 +823,136 @@ if "import kotlinx.coroutines.launch" not in s:
                   "import com.openjarvis.llm.UniversalAdapter\nimport kotlinx.coroutines.launch", 1)
 p.write_text(s)
 
+
+# Add explicit owner confirmation for purchases, transfers, destructive shell commands and coordinate taps.
+p = Path("source/app/src/main/java/com/openjarvis/agent/ActionPlan.kt")
+s = p.read_text()
+if "data class AwaitingConfirmation" not in s:
+    s = s.replace(
+        "    data class Error(val message: String) : AgentState()",
+        "    data class Error(val message: String) : AgentState()\n    data class AwaitingConfirmation(val message: String) : AgentState()",
+        1
+    )
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+if "pendingConfirmationActions" not in s:
+    s = s.replace(
+        "    private var workingMemory = TaskWorkingMemory()",
+        "    private var workingMemory = TaskWorkingMemory()\n    private var pendingConfirmationActions: List<Action>? = null\n    private var pendingConfirmationCommand: String? = null\n    private var pendingConfirmationLatency: Long = 0L",
+        1
+    )
+s = s.replace(
+    "fun executeTask(cleanCommand: String) {\n                  _state.value = AgentState.Idle",
+    "fun executeTask(cleanCommand: String) {\n                  pendingConfirmationActions = null\n                  pendingConfirmationCommand = null\n                  _state.value = AgentState.Idle",
+    1
+)
+preflight = '''                        val confirmationAction = actions.firstOrNull { requiresUserConfirmation(it) }
+                        if (confirmationAction != null) {
+                            pendingConfirmationActions = actions
+                            pendingConfirmationCommand = cleanCommand
+                            pendingConfirmationLatency = latency
+                            val detail = confirmationAction.text ?: confirmationAction.value ?: confirmationAction.label ?: confirmationAction.action
+                            _state.value = AgentState.AwaitingConfirmation(
+                                "Jarvis is ready to perform a potentially irreversible action: " + detail +
+                                    ". Allow this task once?"
+                            )
+                            return@fold
+                        }
+
+'''
+anchor = "                        _state.value = AgentState.Running(\"executing " + chr(36) + "{actions.size} actions...\")"
+if s.count(anchor) != 1:
+    raise SystemExit("AgentCore confirmation preflight anchor mismatch")
+s = s.replace(anchor, preflight + anchor, 1)
+
+method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
+        if (action.action == Action.TAP_COORDS) return true
+        if (action.action !in setOf(Action.TAP, Action.TYPE, Action.CLEAR_TYPE, Action.RUN_COMMAND)) return false
+        val payload = listOfNotNull(action.text, action.value, action.label).joinToString(" ")
+        val highImpact = Regex(
+            "(?i)\\\\b(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|rm\\\\s+-rf|mkfs|dd\\\\s+if=|drop\\\\s+database|delete\\\\s+from|git\\\\s+push\\\\s+--force|sudo)\\\\b"
+        )
+        return highImpact.containsMatchIn(payload)
+    }
+
+    fun confirmPendingTask(confirmed: Boolean) {
+        val actions = pendingConfirmationActions ?: return
+        val command = pendingConfirmationCommand ?: return
+        val latency = pendingConfirmationLatency
+        pendingConfirmationActions = null
+        pendingConfirmationCommand = null
+        scope.launch {
+            taskMutex.withLock {
+                if (!confirmed) {
+                    graphifyRepo.logTask(command, "cancelled by user", universalAdapter.getProviderName(), latency)
+                    _state.value = AgentState.Done("Cancelled by user")
+                    return@withLock
+                }
+                _state.value = AgentState.Running("executing user-approved task...")
+                executeActions(actions)
+                val failure = _state.value as? AgentState.Error
+                if (failure != null) {
+                    graphifyRepo.logTask(command, "partial execution: " + failure.message, universalAdapter.getProviderName(), latency)
+                    _state.value = AgentState.Error(failure.message)
+                } else {
+                    graphifyRepo.logTask(command, "success", universalAdapter.getProviderName(), latency)
+                    analysisEngine.analyzeLastTask()
+                    _state.value = AgentState.Done("done")
+                }
+            }
+        }
+    }
+
+'''
+if "private fun requiresUserConfirmation" not in s:
+    s = s.replace("    suspend fun testConnection(): Result<Long> {", method + "    suspend fun testConnection(): Result<Long> {", 1)
+p.write_text(s)
+
+# Render the confirmation state in the dashboard and disable task submission while it is pending.
+p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
+s = p.read_text()
+s = s.replace('''                  is AgentState.Error -> agentState.message
+              }''',
+'''                  is AgentState.Error -> agentState.message
+                  is AgentState.AwaitingConfirmation -> agentState.message
+              }''', 1)
+s = s.replace("enabled = command.isNotBlank() && agentState !is AgentState.Running,",
+              "enabled = command.isNotBlank() && agentState !is AgentState.Running && agentState !is AgentState.AwaitingConfirmation,", 1)
+p.write_text(s)
+
+# Show a real Allow once / Cancel dialog in the foreground activity.
+p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+s = p.read_text()
+for imp in ["import androidx.compose.material3.AlertDialog", "import androidx.compose.material3.Text", "import androidx.compose.material3.TextButton"]:
+    if imp not in s:
+        s = s.replace("import androidx.compose.runtime.*", "import androidx.compose.runtime.*\n" + imp, 1)
+dialog_pattern = re.compile(r'(?ms)(                    DashboardScreen\(.*?modifier = Modifier\.fillMaxSize\(\)\n                    \))')
+dialog = '''
+                    if (agentState is AgentState.AwaitingConfirmation) {
+                        AlertDialog(
+                            onDismissRequest = { agentCore.confirmPendingTask(false) },
+                            title = { Text("Confirm action") },
+                            text = { Text((agentState as AgentState.AwaitingConfirmation).message) },
+                            confirmButton = {
+                                TextButton(onClick = { agentCore.confirmPendingTask(true) }) {
+                                    Text("Allow once")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { agentCore.confirmPendingTask(false) }) {
+                                    Text("Cancel")
+                                }
+                            }
+                        )
+                    }'''
+s, n = dialog_pattern.subn(lambda m: m.group(1) + dialog, s, count=1)
+if n != 1:
+    raise SystemExit("MainActivity confirmation dialog insertion anchor mismatch")
+p.write_text(s)
+
+
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
