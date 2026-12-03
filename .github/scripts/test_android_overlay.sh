@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$GITHUB_WORKSPACE"
+trap 'adb logcat -d -t 10000 > "$GITHUB_WORKSPACE/startup-logcat.txt" 2>/dev/null || true; adb shell uiautomator dump /sdcard/jarvis-failure-ui.xml >/dev/null 2>&1 || true; adb pull /sdcard/jarvis-failure-ui.xml "$GITHUB_WORKSPACE/jarvis-failure-ui.xml" >/dev/null 2>&1 || true; adb shell settings get secure enabled_accessibility_services > "$GITHUB_WORKSPACE/accessibility-setting.txt" 2>&1 || true; adb shell appops get com.openjarvis SYSTEM_ALERT_WINDOW > "$GITHUB_WORKSPACE/overlay-appop.txt" 2>&1 || true' EXIT
 
 APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
 test -s "$APK"
@@ -9,6 +10,18 @@ adb install -r "$APK"
 adb shell appops set com.openjarvis SYSTEM_ALERT_WINDOW allow
 adb shell settings put secure enabled_accessibility_services com.openjarvis/com.openjarvis.accessibility.JarvisAccessibilityService
 adb shell settings put secure accessibility_enabled 1
+ACCESSIBILITY_SETTING="$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')"
+ACCESSIBILITY_ENABLED="$(adb shell settings get secure accessibility_enabled | tr -d '\r')"
+OVERLAY_APPOP="$(adb shell appops get com.openjarvis SYSTEM_ALERT_WINDOW | tr -d '\r')"
+printf '%s\n' "$ACCESSIBILITY_SETTING" > "$GITHUB_WORKSPACE/accessibility-setting.txt"
+printf '%s\n' "$OVERLAY_APPOP" > "$GITHUB_WORKSPACE/overlay-appop.txt"
+echo "ACCESSIBILITY_ENABLED=$ACCESSIBILITY_ENABLED"
+echo "ACCESSIBILITY_SETTING=$ACCESSIBILITY_SETTING"
+echo "OVERLAY_APPOP=$OVERLAY_APPOP"
+if [ "$ACCESSIBILITY_ENABLED" != "1" ] || [[ "$ACCESSIBILITY_SETTING" != *"JarvisAccessibilityService"* ]] || [[ "$OVERLAY_APPOP" != *"allow"* ]]; then
+  echo "Android special permissions were not actually granted in the emulator" >&2
+  exit 1
+fi
 adb logcat -c
 adb shell am force-stop com.openjarvis
 adb shell am start -n com.openjarvis/.ui.MainActivity
