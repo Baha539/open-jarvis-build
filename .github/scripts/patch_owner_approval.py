@@ -353,7 +353,12 @@ if "override fun onResume()" not in s:
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {''',"permission refresh lifecycle")
-permission_check = re.compile(r'(?ms)^    private fun isAccessibilityServiceEnabled\\(\\): Boolean \\{.*?^    \\}')
+permission_signature = "private fun isAccessibilityServiceEnabled(): Boolean"
+permission_start = s.find(permission_signature)
+permission_end = s.find("\\n    private fun ", permission_start + len(permission_signature))
+if permission_start < 0 or permission_end < 0:
+    raise SystemExit("MainActivity accessibility checker boundaries not found")
+permission_start = s.rfind("    ", 0, permission_start)
 permission_check_replacement = '''    private fun isAccessibilityServiceEnabled(): Boolean {
         val enabledServices = Settings.Secure.getString(
             contentResolver,
@@ -364,9 +369,7 @@ permission_check_replacement = '''    private fun isAccessibilityServiceEnabled(
             ComponentName.unflattenFromString(raw.trim()) == componentName
         }
     }'''
-s, permission_check_count = permission_check.subn(lambda _: permission_check_replacement, s, count=1)
-if permission_check_count != 1:
-    raise SystemExit("MainActivity accessibility checker replacement mismatch")
+s = s[:permission_start] + permission_check_replacement + s[permission_end:]
 
 
 s=once(s,"                val accessibilityEnabled = isAccessibilityServiceEnabled()\n                val overlayEnabled = Settings.canDrawOverlays(this)",
