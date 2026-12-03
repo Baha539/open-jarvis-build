@@ -747,37 +747,23 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
           s = p.read_text()
-          old = """                        val validation = LLMResponseValidator.validate(rawJson)
-                        val rawForParsing = if (!validation.isValid && validation.errors.isNotEmpty()) {
-                            _state.value = AgentState.Error("Invalid response: \${validation.errors.first()}")
-                            graphifyRepo.logTask(cleanCommand, "failed: validation error", "", 0)
-                            return@fold
-                        } else {
-                            rawJson
-                        }
-                        
-                        val actions = ActionJsonParser.parse(rawForParsing)
-                            ?: run {
-                                val retry = universalAdapter.complete(
-                                    fullSystem,
-                                    "$cleanCommand\\n\\nRespond with JSON array ONLY. No other text."
-                                )
-                                retry.getOrNull()?.let { ActionJsonParser.parse(it) }
-                            }"""
-          new = """                        var rawForParsing = rawJson
+          import re
+          pattern = re.compile(r'(?ms)^                        val validation = LLMResponseValidator\.validate\(rawJson\).*?^                        if \(actions == null\) \{')
+          replacement = """                        var rawForParsing = rawJson
                         var validation = LLMResponseValidator.validate(rawForParsing)
                         var actions = if (validation.isValid) validation.actions else null
                         if (actions == null) {
                             _state.value = AgentState.Running("repairing action plan...")
-                            val repairPrompt = "$cleanCommand\\n\\nYour previous response was not a valid executable action array. Validation errors: \${validation.errors.joinToString("; ")}. Repair it and return ONLY a JSON array using supported actions. Do not abandon the user's task."
+                            val repairPrompt = "$cleanCommand\\n\\nRepair the previous invalid action plan. Validation errors: \${validation.errors.joinToString("; ")}. Return ONLY a valid JSON array of supported actions and continue the user's task."
                             val retry = universalAdapter.complete(fullSystem, repairPrompt)
                             rawForParsing = retry.getOrNull() ?: rawForParsing
                             validation = LLMResponseValidator.validate(rawForParsing)
                             actions = if (validation.isValid) validation.actions else ActionJsonParser.parse(rawForParsing)
-                        }"""
-          if s.count(old) != 1:
-              raise SystemExit(f"AgentCore validation anchor mismatch: {s.count(old)}")
-          s = s.replace(old, new, 1)
+                        }
+                        if (actions == null) {"""
+          s, count = pattern.subn(lambda _: replacement, s, count=1)
+          if count != 1:
+              raise SystemExit(f"AgentCore validation regex mismatch: {count}")
           old = """                        executeActions(actions)
                         
                         graphifyRepo.logTask(
@@ -798,7 +784,7 @@ jobs:
                         }
                         graphifyRepo.logTask(
                             cleanCommand = cleanCommand,
-                            result = "execution completed; verify outcome",
+                            result = "actions executed; outcome requires verification",
                             provider = universalAdapter.getProviderName(),
                             latencyMs = latency
                         )
@@ -807,8 +793,7 @@ jobs:
           if s.count(old) != 1:
               raise SystemExit(f"AgentCore completion anchor mismatch: {s.count(old)}")
           s = s.replace(old, new, 1)
-          s = s.replace('- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]',
-                        '- If a step cannot be completed, report the specific blocker and continue independent executable steps.')
+          p.write_text(s)
           p.write_text(s)
 
           print("JARVIS TASK RECOVERY PATCHES APPLIED")
