@@ -122,12 +122,25 @@ class OverlayService : Service() {
         stateCollectJob = serviceScope.launch {
             agentCore.state.collectLatest { state ->
                 when (state) {
-                    is AgentState.Idle -> statusText?.text = "Ready"
-                    is AgentState.Running -> statusText?.text = state.step
-                    is AgentState.Done -> statusText?.text = state.result
-                    is AgentState.Error -> statusText?.text = state.message
+                    is AgentState.Idle -> {
+                        statusText?.text = "Ready"
+                        commandInput?.isEnabled = true
+                    }
+                    is AgentState.Running -> {
+                        statusText?.text = state.step
+                        commandInput?.isEnabled = false
+                    }
+                    is AgentState.Done -> {
+                        statusText?.text = state.result
+                        commandInput?.isEnabled = true
+                    }
+                    is AgentState.Error -> {
+                        statusText?.text = state.message
+                        commandInput?.isEnabled = true
+                    }
                     is AgentState.AwaitingConfirmation -> {
                         statusText?.text = "Waiting for your approval"
+                        commandInput?.isEnabled = false
                         showConfirmation(state.message)
                     }
                 }
@@ -478,6 +491,7 @@ assert "onApproval(true)" in ui and "onApproval(false)" in ui
 assert "agentCore.confirmPendingTask(true)" in svc and "agentCore.confirmPendingTask(false)" in svc
 assert "showConfirmation(state.message)" in svc and "manager.addView(root, params)" in svc
 assert "EditText(this)" in svc and "Run command" in svc
+assert "commandInput?.isEnabled = false" in svc and "commandInput?.isEnabled = true" in svc
 assert "OVERLAY_ATTACHED_INPUT_READY" in svc and "COMMAND_SUBMITTED" in svc
 assert "voiceManager.initialize()" not in svc
 assert "onStartBridge = onStartOverlay" in dash or "Button(onClick = onStartOverlay" in dash
