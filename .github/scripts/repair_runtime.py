@@ -1379,21 +1379,16 @@ if s.count(old_voice) != 1:
 s = s.replace(old_voice, new_voice, 1)
 p.write_text(s)
 
-# Ordinary coordinate taps should not trigger a confirmation dialog on every interaction.
-# Confirmation remains for clearly high-impact actions identified by the action payload.
+# Every executable action is held until the owner explicitly approves the full plan.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
-old_coordinate_gate = '''        if (action.action == Action.TAP_COORDS) return true
-        if (action.action !in setOf(Action.TAP, Action.TYPE, Action.CLEAR_TYPE, Action.RUN_COMMAND)) return false'''
-new_coordinate_gate = '''        if (action.action !in setOf(Action.TAP, Action.TAP_COORDS, Action.TYPE, Action.CLEAR_TYPE, Action.RUN_COMMAND)) return false'''
-if s.count(old_coordinate_gate) != 1:
-    raise SystemExit("Confirmation action gate anchor mismatch")
-s = s.replace(old_coordinate_gate, new_coordinate_gate, 1)
+if "return action.action != Action.ERROR" not in s:
+    raise SystemExit("Universal owner-approval policy was not installed")
 p.write_text(s)
 
 print("VOICE YES/NO CONFIRMATION ROUTING CONNECTED")
 print("FOREGROUND HANDS-FREE LISTENING RE-ARMED")
-print("ORDINARY COORDINATE TAPS NO LONGER REQUIRE CONFIRMATION")
+print("ALL DEVICE ACTIONS REQUIRE EXPLICIT OWNER APPROVAL")
 
 
 # Re-arm foreground voice recognition after silence/no-match errors, but never loop on missing permission.
