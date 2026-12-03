@@ -111,16 +111,8 @@ if "windowManager?.removeView(view)" not in s:
 p.write_text(s)
 
 p,s=read("ui/dashboard/DashboardScreen.kt")
-if 'Button(onClick = onStartOverlay' not in s:
-    s=once(s,
-'''            HeroSection(isSystemActive = isSystemActive)
-            
-            Spacer(modifier = Modifier.height(16.dp))''',
-'''            HeroSection(isSystemActive = isSystemActive)
-            Button(onClick = onStartOverlay, modifier = Modifier.fillMaxWidth()) {
-                Text("Start Jarvis")
-            }
-            Spacer(modifier = Modifier.height(16.dp))''',"dashboard start button")
+if "onStartBridge = onStartOverlay" not in s and 'Button(onClick = onStartOverlay' not in s:
+    raise SystemExit("dashboard has no connected start-bridge control")
 p.write_text(s)
 
 p,s=read("ui/MainActivity.kt")
@@ -239,7 +231,7 @@ assert "fun confirmPendingTask(confirmed: Boolean)" in agent
 assert "onApproval(true)" in ui and "onApproval(false)" in ui
 assert "onApproval = { agentCore.confirmPendingTask(it) }" in svc
 assert "FloatingOverlayWidget(" in svc and "manager.addView(view, params)" in svc
-assert "Button(onClick = onStartOverlay" in dash
+assert "onStartBridge = onStartOverlay" in dash or "Button(onClick = onStartOverlay" in dash
 assert "Auto-proceeds in" not in (ROOT/"agent/RiskyActionConfirmation.kt").read_text()
 print("OWNER_APPROVAL_FLOW_CONNECTED")
 print("APPROVAL_REQUIRED_FOR_EVERY_TASK=true")
