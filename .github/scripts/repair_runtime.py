@@ -1072,7 +1072,12 @@ fn_start = s.find("private fun TestConnectionButton(")
 if fn_start < 0:
     raise SystemExit("SettingsScreen TestConnectionButton function missing")
 fn_source = s[fn_start:]
-if "val testScope = rememberCoroutineScope()" not in fn_source or "val connectionContext =" not in fn_source:
+missing_lines = []
+if "val connectionContext =" not in fn_source:
+    missing_lines.append("val connectionContext = androidx.compose.ui.platform.LocalContext.current")
+if "val testScope = rememberCoroutineScope()" not in fn_source:
+    missing_lines.append("val testScope = rememberCoroutineScope()")
+if missing_lines:
     token = "var testState by remember"
     pos = fn_source.find(token)
     if pos < 0:
@@ -1082,7 +1087,7 @@ if "val testScope = rememberCoroutineScope()" not in fn_source or "val connectio
         raise SystemExit("TestConnectionButton state line is malformed")
     line_start = fn_source.rfind("\n", 0, pos) + 1
     indent = fn_source[line_start:pos]
-    insertion = "\n" + indent + "val connectionContext = androidx.compose.ui.platform.LocalContext.current\n" + indent + "val testScope = rememberCoroutineScope()"
+    insertion = "".join("\n" + indent + line for line in missing_lines)
     fn_source = fn_source[:line_end] + insertion + fn_source[line_end:]
     s = s[:fn_start] + fn_source
 s = s.replace("UniversalAdapter(context).testConnection()", "UniversalAdapter(connectionContext).testConnection()")
