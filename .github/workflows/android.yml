@@ -675,8 +675,8 @@ jobs:
           # Fix remaining Kotlin model and API mismatches.
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
           s = p.read_text()
-          pattern = r"\\n    companion object \\{\\n        private val messagingApps = listOf\\(([\\s\\S]*?)\\n        \\}\\n\\}"
-          s, n = re.subn(pattern, lambda m: "\\n    private val messagingApps = listOf(" + m.group(1) + "\\n    )\\n}", s, count=1)
+          pattern = r"\n    companion object \{\n        private val messagingApps = listOf\(([\s\S]*?)\n        \}\n\}"
+          s, n = re.subn(pattern, lambda m: "\n    private val messagingApps = listOf(" + m.group(1) + "\n    )\n}", s, count=1)
           if n != 1:
               raise SystemExit("JarvisNotificationListener.kt: could not merge companion objects")
           p.write_text(s)
@@ -705,15 +705,15 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
           s = p.read_text()
-          s = re.sub(r"transitionSpec = \\{[\\s\\S]*?\\n        \\},\\n        label = \"overlay_expand\"",
-                     "transitionSpec = { fadeIn() togetherWith fadeOut() },\\n        label = \"overlay_expand\"", s, count=1)
+          s = re.sub(r"transitionSpec = \{[\s\S]*?\n        \},\n        label = \"overlay_expand\"",
+                     "transitionSpec = { fadeIn() togetherWith fadeOut() },\n        label = \"overlay_expand\"", s, count=1)
           s = s.replace("androidx.compose.material.Divider(", "androidx.compose.material3.Divider(")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
           s = p.read_text()
-          s = s.replace("import okhttp3.Request", "import okhttp3.Request\\nimport okhttp3.MediaType.Companion.toMediaType\\nimport okhttp3.RequestBody.Companion.toRequestBody")
-          s, n = re.subn(r"\\.post\\(okhttp3\\.RequestBody\\.create\\([\\s\\S]*?requestBody\\s*\\)\\)",
+          s = s.replace("import okhttp3.Request", "import okhttp3.Request\nimport okhttp3.MediaType.Companion.toMediaType\nimport okhttp3.RequestBody.Companion.toRequestBody")
+          s, n = re.subn(r"\.post\(okhttp3\.RequestBody\.create\([\s\S]*?requestBody\s*\)\)",
                          '.post(requestBody.toRequestBody("application/json".toMediaType()))', s)
           if n < 1:
               raise SystemExit("MCPClient.kt: request body migration did not match")
