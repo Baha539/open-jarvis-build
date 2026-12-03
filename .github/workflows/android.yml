@@ -34,7 +34,9 @@ jobs:
         with:
           gradle-version: '8.2'
       - name: Download Open Jarvis
-        run: git clone --depth 1 https://github.com/tokenarc/open-jarvis.git source
+        run: git clone --no-checkout https://github.com/tokenarc/open-jarvis.git source
+          git -C source fetch --depth 1 origin 04873998933830ce582018fe4664ebce5ec64d2f
+          git -C source checkout --detach 04873998933830ce582018fe4664ebce5ec64d2f
       - name: Patch Kotlin compilation errors
         shell: bash
         run: |
