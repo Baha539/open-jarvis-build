@@ -1280,16 +1280,16 @@ jobs:
           if "import com.openjarvis.agent.AgentState" not in s:
               s = s.replace("import com.openjarvis.graphify.GraphifyRepository", "import com.openjarvis.agent.AgentState\nimport com.openjarvis.graphify.GraphifyRepository")
           old_sig = '''    onStartOverlay: () -> Unit,
-              onOpenSettings: () -> Unit,
-              graphifyRepo: GraphifyRepository,
-              modifier: Modifier = Modifier'''
+    onOpenSettings: () -> Unit,
+    graphifyRepo: GraphifyRepository,
+    modifier: Modifier = Modifier'''
           new_sig = '''    onStartOverlay: () -> Unit,
-              onOpenSettings: () -> Unit,
-              onExecuteCommand: (String) -> Unit,
-              onStartVoice: () -> Unit,
-              agentState: AgentState,
-              graphifyRepo: GraphifyRepository,
-              modifier: Modifier = Modifier'''
+    onOpenSettings: () -> Unit,
+    onExecuteCommand: (String) -> Unit,
+    onStartVoice: () -> Unit,
+    agentState: AgentState,
+    graphifyRepo: GraphifyRepository,
+    modifier: Modifier = Modifier'''
           if s.count(old_sig) != 1:
               raise SystemExit("DashboardScreen parameter anchor mismatch")
           s = s.replace(old_sig, new_sig, 1)
