@@ -68,7 +68,7 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/automation/AutomationDB.kt")
           s = p.read_text()
-          start = s.index("@Dao\\ninterface AutomationDao {")
+          start = s.index("@Dao\ninterface AutomationDao {")
           delete_at = s.index('    @Query("DELETE FROM automations WHERE id = :id")', start)
           dao_head = """@Dao
           interface AutomationDao {
