@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cd "$GITHUB_WORKSPACE"
 
 APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
 test -s "$APK"
