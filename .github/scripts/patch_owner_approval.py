@@ -382,6 +382,7 @@ s=re.sub(r'(?ms)^    private fun isAuthorized\(\): Boolean \{.*?^    \}\n', ''' 
     }
 ''',s,count=1)
 s=s.replace('private const val SOCKET_NAME = "jarvis.port"','const val SOCKET_NAME = "jarvis_bridge"')
+s=s.replace('const val SOCKET_NAME = "jarvis.port"','const val SOCKET_NAME = "jarvis_bridge"')
 accept=re.compile(r'(?ms)^    private suspend fun acceptConnections\(\).*?^    \}\n')
 accept_replacement='''    private suspend fun acceptConnections() = withContext(Dispatchers.IO) {
         try {
