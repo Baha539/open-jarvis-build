@@ -891,9 +891,9 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
           s = p.read_text()
           if "import java.net.InetAddress" not in s:
-              s = s.replace("import java.net.ServerSocket\\n", "import java.net.ServerSocket\\nimport java.net.InetAddress\\n")
-          s = s.replace("import android.os.Process\\n", "")
-          auth_pattern = re.compile(r'(?ms)^    private val allowedUids = setOf\\(.*?^    private fun isAuthorized\\(\\): Boolean \\{.*?^    \\}\\n')
+              s = s.replace("import java.net.ServerSocket\n", "import java.net.ServerSocket\nimport java.net.InetAddress\n")
+          s = s.replace("import android.os.Process\n", "")
+          auth_pattern = re.compile(r'(?ms)^    private val allowedUids = setOf\(.*?^    private fun isAuthorized\(\): Boolean \{.*?^    \}\n')
           auth_replacement = """    private fun isAuthorized(clientSocket: Socket): Boolean =
         clientSocket.inetAddress.isLoopbackAddress
 """
@@ -911,7 +911,7 @@ jobs:
           if s.count("DEFAULT_PORT=0") != 1:
               raise SystemExit("jarvis.sh default port anchor mismatch")
           s = s.replace("DEFAULT_PORT=0", "DEFAULT_PORT=18787", 1)
-          port_pattern = re.compile(r'(?ms)^find_port\\(\\) \\{.*?^\\}\\n')
+          port_pattern = re.compile(r'(?ms)^find_port\(\) \{.*?^\}\n')
           port_replacement = """find_port() {
               echo "$DEFAULT_PORT"
           }
