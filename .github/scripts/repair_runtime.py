@@ -1542,9 +1542,13 @@ new_validation = r'''                        var rawForParsing = rawJson
                             graphifyRepo.logTask(cleanCommand, "failed: validation error", "", 0)
                             return@fold
                         }'''
-if s.count(old_validation) != 1:
-    raise SystemExit("AgentCore validation retry anchor mismatch: expected 1, found " + str(s.count(old_validation)))
-s = s.replace(old_validation, new_validation, 1)
+validation_anchor_count = s.count(old_validation)
+if validation_anchor_count == 1:
+    s = s.replace(old_validation, new_validation, 1)
+elif validation_anchor_count == 0 and "var rawForParsing = rawJson" in s and "repairing action plan..." in s:
+    print("VALIDATION RECOVERY ALREADY PATCHED BY EARLIER STEP")
+else:
+    raise SystemExit("AgentCore validation retry anchor mismatch: expected original or prior recovery patch, found " + str(validation_anchor_count))
 
 # Do not overwrite a failed/partial action execution with a false "Done" state.
 old_execute_success = '''                        executeActions(actions)
@@ -1565,9 +1569,13 @@ new_execute_success = '''                        executeActions(actions)
 
                         graphifyRepo.logTask(
                             cleanCommand = cleanCommand,'''
-if s.count(old_execute_success) != 1:
-    raise SystemExit("AgentCore execution-result anchor mismatch: expected 1, found " + str(s.count(old_execute_success)))
-s = s.replace(old_execute_success, new_execute_success, 1)
+execute_anchor_count = s.count(old_execute_success)
+if execute_anchor_count == 1:
+    s = s.replace(old_execute_success, new_execute_success, 1)
+elif execute_anchor_count == 0 and "val executionError = _state.value as? AgentState.Error" in s:
+    print("EXECUTION FAILURE STATE ALREADY PRESERVED BY EARLIER STEP")
+else:
+    raise SystemExit("AgentCore execution-result anchor mismatch: expected original or prior error-state patch, found " + str(execute_anchor_count))
 
 # Include Russian destructive/financial terms in the confirmation classifier.
 old_impact = r'''            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"'''
