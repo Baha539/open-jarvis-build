@@ -28,9 +28,13 @@ adb shell am start -n com.openjarvis/.ui.MainActivity
 sleep 3
 sleep 8
 
-adb shell dumpsys activity services com.openjarvis > "$GITHUB_WORKSPACE/services.txt"
-grep -q 'OverlayService' "$GITHUB_WORKSPACE/services.txt"
-adb logcat -d -t 3000 > "$GITHUB_WORKSPACE/startup-before-input.txt"
+# Wait for the actual overlay attach event; dumpsys service-name matching is not reliable across Android versions.
+for attempt in $(seq 1 20); do
+  adb logcat -d -t 5000 > "$GITHUB_WORKSPACE/startup-before-input.txt"
+  if grep -q 'OVERLAY_ATTACHED_INPUT_READY' "$GITHUB_WORKSPACE/startup-before-input.txt"; then break; fi
+  sleep 1
+done
+adb shell dumpsys activity services com.openjarvis > "$GITHUB_WORKSPACE/services.txt" || true
 if ! grep -q 'OVERLAY_ATTACHED_INPUT_READY' "$GITHUB_WORKSPACE/startup-before-input.txt"; then
   adb shell dumpsys window windows > "$GITHUB_WORKSPACE/window-dump.txt"
   adb shell appops get com.openjarvis SYSTEM_ALERT_WINDOW > "$GITHUB_WORKSPACE/overlay-appops.txt"
@@ -64,7 +68,21 @@ adb shell input text 'approval_test'
 sleep 1
 adb shell input keyevent 4
 sleep 1
-adb shell input tap "$CX" "$PILL_Y"
+# Keep the panel open. Locate the actual Run command button from Android's UI hierarchy.
+adb shell uiautomator dump /sdcard/jarvis-command-ui.xml >/dev/null 2>&1
+adb pull /sdcard/jarvis-command-ui.xml "$GITHUB_WORKSPACE/jarvis-command-ui.xml" >/dev/null
+python3 - <<'PY'
+import re
+xml = open("jarvis-command-ui.xml", encoding="utf-8").read()
+m = re.search(r'<node[^>]*text="Run command"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"', xml)
+if not m:
+    raise SystemExit("Run command button is not visible in the overlay UI hierarchy")
+x1,y1,x2,y2 = map(int, m.groups())
+with open("jarvis-send-coordinate.txt", "w") as f:
+    f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
+PY
+read SEND_X SEND_Y < "$GITHUB_WORKSPACE/jarvis-send-coordinate.txt"
+adb shell input tap "$SEND_X" "$SEND_Y"
 sleep 3
 
 adb logcat -d -t 6000 > "$GITHUB_WORKSPACE/startup-logcat.txt"
