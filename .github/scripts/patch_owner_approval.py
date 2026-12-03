@@ -502,7 +502,7 @@ accessibility_exported_anchor = 'android:name=".accessibility.JarvisAccessibilit
 if ms.count(accessibility_exported_anchor) != 1:
     raise SystemExit("accessibility service manifest export anchor mismatch")
 ms = ms.replace(accessibility_exported_anchor,
-                'android:name=".accessibility.JarvisAccessibilityService"\\n            android:exported="true"', 1)
+                'android:name=".accessibility.JarvisAccessibilityService"' + chr(10) + '            android:exported="true"', 1)
 if '<package android:name="com.termux"' not in ms:
     anchor='    xmlns:tools="http://schemas.android.com/tools">\n'
     if ms.count(anchor)!=1: raise SystemExit("manifest package-visibility insertion anchor mismatch")
