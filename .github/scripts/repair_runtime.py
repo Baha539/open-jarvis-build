@@ -1425,7 +1425,7 @@ p.write_text(s)
 p = Path("source/app/src/main/java/com/openjarvis/agent/LLMResponseValidator.kt")
 s = p.read_text()
 if '"screenshot"' not in s:
-    anchor = '"wait_for", "read_screen", "extract_text", "ai_prompt", "run_command", "error"'
+    anchor = '"wait_for", "read_screen", "extract_text", "ai_prompt", "run_command", "open_url", "web_search", "error"'
     if s.count(anchor) != 1:
         raise SystemExit("LLMResponseValidator screenshot allow-list anchor mismatch")
     s = s.replace(anchor, '"wait_for", "screenshot", "read_screen", "extract_text", "ai_prompt", "run_command", "error"', 1)
