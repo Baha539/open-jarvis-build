@@ -13,7 +13,29 @@ adb logcat -c
 adb shell am force-stop com.openjarvis
 adb shell am start -n com.openjarvis/.ui.MainActivity
 sleep 3
-adb shell am start-foreground-service -n com.openjarvis/.ui.OverlayService
+python3 - <<'PY'
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+for attempt in range(4):
+    subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/jarvis-dashboard.xml"], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["adb", "pull", "/sdcard/jarvis-dashboard.xml", "jarvis-dashboard.xml"], check=True, stdout=subprocess.DEVNULL)
+    root = ET.parse("jarvis-dashboard.xml").getroot()
+    node = next((n for n in root.iter("node") if n.attrib.get("text") == "Start Jarvis / Termux bridge"), None)
+    if node is not None:
+        bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+        if not bounds:
+            raise SystemExit("Start bridge button has no clickable bounds")
+        x1, y1, x2, y2 = map(int, bounds.groups())
+        subprocess.run(["adb", "shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2)], check=True)
+        break
+    subprocess.run(["adb", "shell", "input", "swipe", "540", "1600", "540", "500", "500"], check=True)
+    time.sleep(0.5)
+else:
+    raise SystemExit("Dashboard Start Jarvis / Termux bridge button was not found")
+PY
 sleep 5
 
 adb shell dumpsys activity services com.openjarvis > "$GITHUB_WORKSPACE/services.txt"
