@@ -726,6 +726,39 @@ jobs:
       - name: Build APK
         working-directory: source
         run: gradle --no-daemon --max-workers=2 assembleDebug
+      - name: Launch APK in Android emulator and check startup
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK="source/app/build/outputs/apk/debug/app-debug.apk"
+            test -s "$APK"
+            adb install -r "$APK"
+            adb shell am force-stop com.openjarvis
+            adb shell monkey -p com.openjarvis 1
+            sleep 12
+            if ! adb shell pidof com.openjarvis >/dev/null; then
+              adb logcat -d -t 2500 > startup-logcat.txt
+              grep -n -A35 -B8 -E 'FATAL EXCEPTION|AndroidRuntime|Process: com.openjarvis' startup-logcat.txt | tail -n 180 || true
+              exit 1
+            fi
+            adb logcat -d -t 2500 > startup-logcat.txt
+            if grep -q -E 'FATAL EXCEPTION.*com.openjarvis|Process: com.openjarvis.*\(pid [0-9]+, uid [0-9]+\).*died' startup-logcat.txt; then
+              grep -n -A35 -B8 -E 'FATAL EXCEPTION|AndroidRuntime|Process: com.openjarvis' startup-logcat.txt | tail -n 180 || true
+              exit 1
+            fi
+            echo "ANDROID_STARTUP_TEST_PASSED"
+      - name: Upload startup log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-startup-log
+          path: startup-logcat.txt
+          if-no-files-found: ignore
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
