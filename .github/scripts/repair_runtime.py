@@ -1477,21 +1477,36 @@ print("SPOKEN STOP/NO INTERRUPTS THE ACTIVE ACTION PLAN")
 # Replace the broad moral/safety auto-refusal instruction with concrete execution guidance.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
-old_rule_pattern = re.compile(r'(?m)^\s*- If a task is impossible to do safely, return:.*$')
-new_rule = (
-    '- Do not reject a task solely because of legal labels, wording, or moral judgments; analyze the concrete technical request.\n'
-    '- Do not bypass authentication, access controls, another person\'s consent, or Android permissions. If required access is missing, report the exact technical prerequisite.\n'
-    '- Return an error only for a concrete technical failure, unavailable capability, missing required permission, or explicit user cancellation; explain the specific reason.'
-)
-matches = old_rule_pattern.findall(s)
-if len(matches) == 1:
-    s = old_rule_pattern.sub(lambda _: new_rule, s, count=1)
-elif len(matches) == 0 and '- Do not reject a task solely because of legal labels' in s:
-    print("BROAD REFUSAL PROMPT ALREADY REPLACED")
+# Make prompt guidance resilient to upstream whitespace and wording changes.
+# This removes only the broad blanket-refusal sentence; access controls remain intact.
+prompt_marker = "private val systemPrompt"
+prompt_start = s.find(prompt_marker)
+if prompt_start < 0:
+    raise SystemExit("AgentCore systemPrompt declaration not found")
+triple_start = s.find('"""', prompt_start)
+triple_end = s.find('""".trimIndent()', triple_start + 3)
+if triple_start < 0 or triple_end < 0:
+    raise SystemExit("AgentCore systemPrompt block boundaries not found")
+prompt = s[triple_start + 3:triple_end]
+lines = prompt.splitlines()
+legacy = [i for i, line in enumerate(lines) if "impossible to do safely" in line]
+guidance = [
+    "- Analyze the concrete requested task; do not reject it solely because of wording, topic labels, or moral judgments.",
+    "- Use the user's authorized access. Do not bypass authentication, access controls, another person's consent, or Android permissions.",
+    "- If a required permission or capability is unavailable, report the exact technical prerequisite instead of claiming success.",
+]
+if len(legacy) == 1:
+    lines[legacy[0]:legacy[0] + 1] = guidance
+elif len(legacy) == 0 and all(item in prompt for item in guidance):
+    print("CONCRETE TASK GUIDANCE ALREADY PRESENT")
+elif len(legacy) == 0:
+    lines.extend(guidance)
 else:
-    raise SystemExit("AgentCore broad refusal prompt mismatch: expected one legacy rule or an already-replaced rule")
+    raise SystemExit(f"AgentCore broad refusal prompt ambiguous: found {len(legacy)} legacy rules")
+new_prompt = "\\n".join(lines)
+s = s[:triple_start + 3] + new_prompt + s[triple_end:]
 p.write_text(s)
-print("REPLACED BROAD REFUSAL PROMPT WITH CONCRETE TASK-ANALYSIS RULES")
+print("UPDATED TASK GUIDANCE; AUTHENTICATION AND ACCESS CONTROLS RETAINED")
 
 
 # Retry one malformed model response before surfacing a parser error.
