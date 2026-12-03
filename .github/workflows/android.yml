@@ -776,19 +776,8 @@ jobs:
           s, count = pattern.subn(lambda _: replacement, s, count=1)
           if count != 1:
               raise SystemExit(f"AgentCore validation regex mismatch: {count}")
-          old = """                        executeActions(actions)
-                        
-                        graphifyRepo.logTask(
-                            cleanCommand = cleanCommand,
-                            result = "success",
-                            provider = universalAdapter.getProviderName(),
-                            latencyMs = latency
-                        )
-                        
-                        analysisEngine.analyzeLastTask()
-                        
-                        _state.value = AgentState.Done("done in \${latency}ms")"""
-          new = """                        executeActions(actions)
+          completion_pattern = re.compile(r'(?ms)^                        executeActions\\(actions\\).*?^                        _state\\.value = AgentState\\.Done\\("done in \\$\\{latency\\}ms"\\)')
+          completion_replacement = """                        executeActions(actions)
                         if (_state.value is AgentState.Error) {
                             val failure = (_state.value as AgentState.Error).message
                             graphifyRepo.logTask(cleanCommand, "failed: $failure", universalAdapter.getProviderName(), latency)
@@ -802,9 +791,9 @@ jobs:
                         )
                         analysisEngine.analyzeLastTask()
                         _state.value = AgentState.Done("actions finished; verify result")"""
-          if s.count(old) != 1:
-              raise SystemExit(f"AgentCore completion anchor mismatch: {s.count(old)}")
-          s = s.replace(old, new, 1)
+          s, count = completion_pattern.subn(lambda _: completion_replacement, s, count=1)
+          if count != 1:
+              raise SystemExit(f"AgentCore completion block regex mismatch: {count}")
           p.write_text(s)
           p.write_text(s)
 
