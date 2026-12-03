@@ -896,6 +896,10 @@ p.write_text(s)
 
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
+s = s.replace(
+    '- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]',
+    '- Do not refuse solely because of a broad topic label or moral judgement. If an action is unsupported by this executor, required Android permission is missing, or access is not granted by the resource owner, report that concrete limitation instead of inventing a refusal.'
+)
 if "pendingConfirmationActions" not in s:
     s = s.replace(
         "    private var workingMemory = TaskWorkingMemory()",
@@ -907,15 +911,23 @@ s = s.replace(
     "fun executeTask(cleanCommand: String) {\n                  pendingConfirmationActions = null\n                  pendingConfirmationCommand = null\n                  _state.value = AgentState.Idle",
     1
 )
-preflight = '''                        val confirmationAction = actions.firstOrNull { requiresUserConfirmation(it) }
+preflight = '''                        if (actions.any { it.action == Action.ERROR }) {
+                            val reason = actions.first { it.action == Action.ERROR }.message ?: "The planner could not produce an executable action plan"
+                            _state.value = AgentState.Error(reason)
+                            graphifyRepo.logTask(cleanCommand, "planning failed: " + reason, universalAdapter.getProviderName(), latency)
+                            return@fold
+                        }
+                        val confirmationAction = actions.firstOrNull { requiresUserConfirmation(it) }
                         if (confirmationAction != null) {
                             pendingConfirmationActions = actions
                             pendingConfirmationCommand = cleanCommand
                             pendingConfirmationLatency = latency
-                            val detail = confirmationAction.text ?: confirmationAction.value ?: confirmationAction.label ?: confirmationAction.action
+                            val plan = actions.mapIndexed { index, action ->
+                                val detail = listOfNotNull(action.text, action.value, action.label, action.packageName, action.direction).firstOrNull()
+                                "${index + 1}. ${action.action}" + (detail?.let { ": " + it.take(120) } ?: "")
+                            }.joinToString("\\n").take(1800)
                             _state.value = AgentState.AwaitingConfirmation(
-                                "Jarvis is ready to perform a potentially irreversible action: " + detail +
-                                    ". Allow this task once?"
+                                "Review the complete action plan before Jarvis does anything:\\n" + plan + "\\n\\nAllow this task once?"
                             )
                             return@fold
                         }
@@ -927,13 +939,9 @@ if s.count(anchor) != 1:
 s = s.replace(anchor, preflight + anchor, 1)
 
 method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
-        if (action.action == Action.TAP_COORDS) return true
-        if (action.action !in setOf(Action.TAP, Action.TYPE, Action.CLEAR_TYPE, Action.RUN_COMMAND)) return false
-        val payload = listOfNotNull(action.text, action.value, action.label).joinToString(" ")
-        val highImpact = Regex(
-            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|купить|покупка|продать|продажа|обмен|перевести|перевод|вывести|отправить|оплатить|плат[её]ж|удалить|удаление|очистить|форматировать|перезагрузить|выключить|опубликовать|подтвердить|одобрить|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"
-        )
-        return highImpact.containsMatchIn(payload)
+        // Owner approval is required before every planned device action.
+        // The model's error marker is a planning failure, never an executable action.
+        return action.action != Action.ERROR
     }
 
     fun confirmPendingTask(confirmed: Boolean) {
