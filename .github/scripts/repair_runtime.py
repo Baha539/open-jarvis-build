@@ -1053,9 +1053,22 @@ preflight = '''                        // ERROR steps are shown in the plan and 
                             pendingConfirmationCommand = cleanCommand
                             pendingConfirmationLatency = latency
                             val plan = actions.mapIndexed { index, action ->
-                                val detail = listOfNotNull(action.text, action.value, action.label, action.packageName, action.direction).firstOrNull()
-                                "${index + 1}. ${action.action}" + (detail?.let { ": " + it.take(120) } ?: "")
-                            }.joinToString("\\n").take(1800)
+                                buildString {
+                                    append("${index + 1}. ${action.action}")
+                                    action.packageName?.let { append("\\n  package: ").append(it) }
+                                    action.label?.let { append("\\n  app: ").append(it) }
+                                    action.text?.let { append("\\n  target: ").append(it) }
+                                    action.value?.let { append("\\n  value/command: ").append(it) }
+                                    action.prompt?.let { append("\\n  prompt: ").append(it) }
+                                    action.hint?.let { append("\\n  hint: ").append(it) }
+                                    action.direction?.let { append("\\n  direction: ").append(it) }
+                                    action.distance?.let { append("\\n  distance: ").append(it) }
+                                    if (action.x != null || action.y != null) append("\\n  coordinates: ").append(action.x).append(", ").append(action.y)
+                                    action.outputKey?.let { append("\\n  output: ").append(it) }
+                                    action.message?.let { append("\\n  message: ").append(it) }
+                                    if (action.timeoutMs != 3000L) append("\\n  timeout_ms: ").append(action.timeoutMs)
+                                }
+                            }.joinToString("\\n\\n")
                             _state.value = AgentState.AwaitingConfirmation(
                                 "Review the complete action plan before Jarvis does anything:\\n" + plan + "\\n\\nAllow this task once?"
                             )
