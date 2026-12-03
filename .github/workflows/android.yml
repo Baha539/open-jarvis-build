@@ -572,8 +572,8 @@ jobs:
                   }
               }
           }
-      }
-'''
+          }
+          '''
           s = s[:start] + newfun + s[end:]
           s = s.replace('            tags = listOf("generated", "custom")\n', '            tags = listOf("generated", "custom"),\n            usageCount = 0,\n            successRate = 0f\n')
           p.write_text(s)
@@ -588,9 +588,9 @@ jobs:
           s = p.read_text()
           old = '''        try {
             voiceManager.initialize()
-        } catch (e: Exception) {
+          } catch (e: Exception) {
             // Voice initialization
-        }'''
+          }'''
           if old not in s: raise SystemExit("OverlayService.kt: voice initialize block not found")
           p.write_text(s.replace(old, ""))
 
@@ -620,13 +620,13 @@ jobs:
           s = s.replace(old, new, 1)
           old = '''                ) + fadeOut(animationSpec = tween(100)))
             }
-        },'''
+          },'''
           new = '''                ) + fadeOut(animationSpec = tween(100))) togetherWith
                     (expandHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
                      expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
                      fadeIn(animationSpec = tween(150, delayMillis = 240)))
             }
-        },'''
+          },'''
           if old not in s: raise SystemExit("FloatingOverlayWidget.kt: collapsed transition anchor not found")
           s = s.replace(old, new, 1)
           s = s.replace("HorizontalDivider(", "Divider(")
@@ -657,7 +657,7 @@ jobs:
           if n != 1: raise SystemExit("JarvisNotificationListener.kt: missing logNotification call")
           s = s.replace("sbn.packageName in messagingApps", 'sbn.packageName in setOf("com.whatsapp", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.instagram.android", "com.facebook.orca", "org.telegram.messenger", "com.slack", "com.discord")')
           old = '''    companion object {
-        private val messagingApps = listOf(
+          private val messagingApps = listOf(
             "com.whatsapp",
             "com.google.android.apps.messaging",
             "com.samsung.android.messaging",
@@ -666,9 +666,9 @@ jobs:
             "org.telegram.messenger",
             "com.slack",
             "com.discord"
-        )
-    }
-'''
+          )
+          }
+          '''
           if old not in s: raise SystemExit("JarvisNotificationListener.kt: second companion block not found")
           p.write_text(s.replace(old, ""))
 
