@@ -120,6 +120,26 @@ if "OverlayService.start(this)" not in s:
     s=once(s,"        startService(Intent(this, OverlayService::class.java))","        OverlayService.start(this)","foreground service launch")
 p.write_text(s)
 
+
+# Re-check Android runtime permissions when the user returns from system Settings.
+p,s=read("ui/MainActivity.kt")
+if "private var permissionRefresh by mutableIntStateOf(0)" not in s:
+    s=once(s,"    private lateinit var agentCore: AgentCore\n",
+           "    private lateinit var agentCore: AgentCore\n    private var permissionRefresh by mutableIntStateOf(0)\n",
+           "permission refresh state")
+if "override fun onResume()" not in s:
+    s=once(s,"    private fun isAccessibilityServiceEnabled(): Boolean {",
+'''    override fun onResume() {
+        super.onResume()
+        permissionRefresh++
+    }
+
+    private fun isAccessibilityServiceEnabled(): Boolean {''',"permission refresh lifecycle")
+s=once(s,"                val accessibilityEnabled = isAccessibilityServiceEnabled()\n                val overlayEnabled = Settings.canDrawOverlays(this)",
+       "                val accessibilityEnabled = remember(permissionRefresh) { isAccessibilityServiceEnabled() }\n                val overlayEnabled = remember(permissionRefresh) { Settings.canDrawOverlays(this) }",
+       "permission state recomposition")
+p.write_text(s)
+
 p,s=read("bridge/SocketServer.kt")
 if "is AgentState.AwaitingConfirmation" not in s:
     s=once(s,"                    is AgentState.Done -> {",
