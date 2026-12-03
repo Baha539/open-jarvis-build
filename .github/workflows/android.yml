@@ -670,7 +670,7 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
           s = p.read_text()
-          s = re.sub(r"(?m)^import .*toRequestBody.*\\n", "", s)
+          s = "\n".join(line for line in s.splitlines() if "toRequestBody" not in line) + "\n"
           p.write_text(s)
 
           print("KOTLIN PATCHES APPLIED")
