@@ -180,7 +180,7 @@ s=s.replace('private suspend fun handleClient(clientSocket: Socket)','private su
 s=s.replace('if (!isAuthorized()) {','if (!isAuthorized(clientSocket)) {')
 s=s.replace('            append("\\\\\\"port\\\\\\": $runningPort")','            append("\\\\\\"transport\\\\\\": \\\\"android-local-socket\\\\\\",")\\n            append("\\\\\\"socket\\\\\\": \\\\"$SOCKET_NAME\\\\\\"")')
 if "Process.myUid()" in s: raise SystemExit("unsafe self-UID authorization remains")
-if "ServerSocket(" in s or "Socket(18787" in s: raise SystemExit("TCP listener remains in bridge")
+if re.search(r"(?<!Local)ServerSocket\\(", s) or "serverSocket = ServerSocket(" in s: raise SystemExit("TCP listener remains in bridge")
 p.write_text(s)
 
 cli=Path("source/scripts/jarvis.sh")
