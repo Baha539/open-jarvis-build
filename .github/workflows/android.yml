@@ -766,7 +766,7 @@ jobs:
                         var actions = if (validation.isValid) validation.actions else null
                         if (actions == null) {
                             _state.value = AgentState.Running("repairing action plan...")
-                            val repairPrompt = "$cleanCommand\n\nRepair the previous invalid action plan. Validation errors: \${validation.errors.joinToString("; ")}. Return ONLY a valid JSON array of supported actions and continue the user's task."
+                            val repairPrompt = "$cleanCommand\\n\\nRepair the previous invalid action plan. Validation errors: ${validation.errors.joinToString("; ")}. Return ONLY a valid JSON array of supported actions and continue the user's task."
                             val retry = universalAdapter.complete(fullSystem, repairPrompt)
                             rawForParsing = retry.getOrNull() ?: rawForParsing
                             validation = LLMResponseValidator.validate(rawForParsing)
