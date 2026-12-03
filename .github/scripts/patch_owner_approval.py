@@ -312,15 +312,6 @@ p.write_text(s)
 p,s=read("ui/MainActivity.kt")
 if "OverlayService.start(this)" not in s:
     s=once(s,"        startService(Intent(this, OverlayService::class.java))","        OverlayService.start(this)","foreground service launch")
-start_anchor = "private fun startOverlayService() {\\n    OverlayService.start(this)"
-if s.count(start_anchor) != 1: raise SystemExit("overlay permission request anchor mismatch")
-s = s.replace(start_anchor, """private fun startOverlayService() {
-    if (!Settings.canDrawOverlays(this)) {
-        startOverlaySettings()
-        Toast.makeText(this, "Allow display over other apps, then tap Start bridge again", Toast.LENGTH_LONG).show()
-        return
-    }
-    OverlayService.start(this)""", 1)
 p.write_text(s)
 
 
