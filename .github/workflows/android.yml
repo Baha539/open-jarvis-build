@@ -2,7 +2,7 @@ name: Build Open Jarvis APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, jarvis-autonomy-task-recovery]
   pull_request:
     branches: [main]
   workflow_dispatch:
