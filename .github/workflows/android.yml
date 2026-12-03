@@ -98,7 +98,7 @@ jobs:
               raise SystemExit("AutomationDB.kt: DAO replacement failed")
           mapper = '''
 
-          private fun AutomationEntity.toAutomation(): AutomationManager.Automation {
+          fun AutomationEntity.toAutomation(): AutomationManager.Automation {
               val schedule = when (scheduleType) {
                   "weekly" -> AutomationManager.AutomationSchedule.Weekly(scheduleDayOfWeek, scheduleHour, scheduleMinute)
                   "interval" -> AutomationManager.AutomationSchedule.Interval(scheduleIntervalMs)
@@ -108,7 +108,7 @@ jobs:
               return AutomationManager.Automation(id, name, command, schedule, enabled, lastRun, lastResult, runCount)
           }
 
-          private fun AutomationManager.Automation.toEntity(): AutomationEntity {
+          fun AutomationManager.Automation.toEntity(): AutomationEntity {
               val type: String
               val hour: Int
               val minute: Int
