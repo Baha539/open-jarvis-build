@@ -728,6 +728,8 @@ jobs:
         run: gradle --no-daemon --max-workers=2 assembleDebug
       - name: Launch APK in Android emulator and check startup
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           arch: x86_64
@@ -760,6 +762,7 @@ jobs:
           path: startup-logcat.txt
           if-no-files-found: ignore
       - name: Upload APK
+        if: always() && hashFiles('source/app/build/outputs/apk/debug/app-debug.apk') != ''
         uses: actions/upload-artifact@v4
         with:
           name: open-jarvis-debug-apk
