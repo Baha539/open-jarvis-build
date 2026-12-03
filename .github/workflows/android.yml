@@ -21,20 +21,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Check Android SDK
+      - name: Find and configure Android SDK
+        shell: bash
         run: |
+          set -euo pipefail
+
           echo "ANDROID_HOME=$ANDROID_HOME"
-          command -v sdkmanager
-          sdkmanager --version
 
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
 
-      - name: Install Android SDK packages
-        run: |
-          sdkmanager "platform-tools"
-          sdkmanager "platforms;android-34"
-          sdkmanager "build-tools;34.0.0"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
+            find "$ANDROID_HOME" -maxdepth 5 -type f -name sdkmanager
+            exit 1
+          fi
+
+          echo "Found: $SDKMANAGER"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -42,8 +52,7 @@ jobs:
           gradle-version: '8.2'
 
       - name: Download Open Jarvis
-        run: |
-          git clone --depth 1 https://github.com/tokenarc/open-jarvis.git source
+        run: git clone --depth 1 https://github.com/tokenarc/open-jarvis.git source
 
       - name: Build APK
         working-directory: source
@@ -55,4 +64,5 @@ jobs:
           name: open-jarvis-debug-apk
           path: source/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
 
