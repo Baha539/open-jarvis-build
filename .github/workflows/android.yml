@@ -68,19 +68,11 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/automation/AutomationDB.kt")
           s = p.read_text()
-          s = s.replace(
-              """    @Query("SELECT * FROM automations ORDER BY name")
-              suspend fun getAll(): List<AutomationManager.Automation>
-
-              @Query("SELECT * FROM automations WHERE id = :id")
-              suspend fun getById(id: String): AutomationManager.Automation?
-
-              @Insert(onConflict = OnConflictStrategy.REPLACE)
-              suspend fun insert(automation: AutomationManager.Automation)
-
-              @Update
-              suspend fun update(automation: AutomationManager.Automation)""",
-              """    @Query("SELECT * FROM automations ORDER BY name")
+          start = s.index("@Dao\\ninterface AutomationDao {")
+          delete_at = s.index('    @Query("DELETE FROM automations WHERE id = :id")', start)
+          dao_head = """@Dao
+          interface AutomationDao {
+              @Query("SELECT * FROM automations ORDER BY name")
               suspend fun getAll(): List<AutomationEntity>
 
               @Query("SELECT * FROM automations WHERE id = :id")
@@ -90,8 +82,10 @@ jobs:
               suspend fun insert(automation: AutomationEntity)
 
               @Update
-              suspend fun update(automation: AutomationEntity)"""
-          )
+              suspend fun update(automation: AutomationEntity)
+
+          """
+          s = s[:start] + dao_head + s[delete_at:]
           if "suspend fun getAll(): List<AutomationEntity>" not in s:
               raise SystemExit("AutomationDB.kt: DAO replacement failed")
           mapper = '''
