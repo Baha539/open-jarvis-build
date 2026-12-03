@@ -508,5 +508,184 @@ override fun onDestroy() {
 }''', 1)
 p.write_text(s)
 
+
+# Official Termux RUN_COMMAND bridge: execute shell/SSH commands and return output.
+termux_code = r'''package com.openjarvis.bridge
+
+import android.app.IntentService
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+data class TermuxRunResult(
+    val stdout: String,
+    val stderr: String,
+    val exitCode: Int,
+    val errorCode: Int,
+    val errorMessage: String
+)
+
+object TermuxRunner {
+    private val nextId = AtomicInteger(1000)
+    private val pending = ConcurrentHashMap<Int, CompletableDeferred<TermuxRunResult>>()
+
+    suspend fun run(context: Context, command: String, timeoutMs: Long = 180000L): TermuxRunResult {
+        require(command.isNotBlank()) { "Termux command is empty" }
+        try { context.packageManager.getPackageInfo("com.termux", 0) }
+        catch (_: Exception) { throw IllegalStateException("Termux is not installed") }
+        if (context.checkSelfPermission("com.termux.permission.RUN_COMMAND") != PackageManager.PERMISSION_GRANTED) {
+            throw SecurityException("Grant Jarvis the 'Run commands in Termux environment' permission in Android App settings")
+        }
+        val id = nextId.getAndIncrement()
+        val deferred = CompletableDeferred<TermuxRunResult>()
+        pending[id] = deferred
+        val callbackIntent = Intent(context, TermuxResultService::class.java)
+            .putExtra(TermuxResultService.EXTRA_EXECUTION_ID, id)
+        val flags = PendingIntent.FLAG_ONE_SHOT or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+        val callback = PendingIntent.getService(context, id, callbackIntent, flags)
+        val intent = Intent("com.termux.RUN_COMMAND").apply {
+            setClassName("com.termux", "com.termux.app.RunCommandService")
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", callback)
+            putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Jarvis task")
+            putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", "Shell command requested by Jarvis")
+        }
+        try { context.startService(intent) }
+        catch (e: Exception) {
+            pending.remove(id)
+            callback.cancel()
+            throw IllegalStateException(
+                "Termux rejected the command. Enable allow-external-apps=true in ~/.termux/termux.properties and grant Jarvis the Termux RUN_COMMAND permission.",
+                e
+            )
+        }
+        return try { withTimeout(timeoutMs) { deferred.await() } }
+        finally {
+            pending.remove(id)
+            callback.cancel()
+        }
+    }
+
+    internal fun complete(id: Int, result: TermuxRunResult) {
+        pending.remove(id)?.complete(result)
+    }
+}
+
+class TermuxResultService : IntentService("JarvisTermuxResult") {
+    override fun onHandleIntent(intent: Intent?) {
+        if (intent == null) return
+        val id = intent.getIntExtra(EXTRA_EXECUTION_ID, -1)
+        if (id < 0) return
+        val result = intent.getBundleExtra("result") ?: return
+        TermuxRunner.complete(
+            id,
+            TermuxRunResult(
+                stdout = result.getString("stdout").orEmpty(),
+                stderr = result.getString("stderr").orEmpty(),
+                exitCode = result.getInt("exitCode", -1),
+                errorCode = result.getInt("err", -1),
+                errorMessage = result.getString("errmsg").orEmpty()
+            )
+        )
+    }
+
+    companion object {
+        const val EXTRA_EXECUTION_ID = "jarvis.termux.execution_id"
+    }
+}
+'''
+Path("source/app/src/main/java/com/openjarvis/bridge/TermuxRunner.kt").write_text(termux_code)
+
+# Termux package visibility, permission and result callback service.
+manifest = Path("source/app/src/main/AndroidManifest.xml")
+ms = manifest.read_text()
+if "com.termux.permission.RUN_COMMAND" not in ms:
+    ms = ms.replace(
+        '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+        '<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />',
+        1
+    )
+if "<queries>" not in ms:
+    ms = ms.replace("    <application",
+        '    <queries>\n        <package android:name="com.termux" />\n    </queries>\n\n    <application', 1)
+if ".bridge.TermuxResultService" not in ms:
+    ms = ms.replace("    </application>",
+        '        <service android:name=".bridge.TermuxResultService" android:exported="false" />\n\n    </application>', 1)
+manifest.write_text(ms)
+
+# Add shell action to action schema and validator.
+p = Path("source/app/src/main/java/com/openjarvis/agent/ActionPlan.kt")
+s = p.read_text()
+if "const val RUN_COMMAND" not in s:
+    s = s.replace('        const val AI_PROMPT = "ai_prompt"',
+                  '        const val AI_PROMPT = "ai_prompt"\n        const val RUN_COMMAND = "run_command"', 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/agent/LLMResponseValidator.kt")
+s = p.read_text()
+known_pattern = re.compile(r'(?ms)    private val knownActions = setOf\(.*?    \)')
+known_replacement = '''    private val knownActions = setOf(
+        "open_app", "tap", "tap_coords", "long_press", "type", "clear_type",
+        "swipe", "scroll", "press_back", "press_home", "press_recents",
+        "wait_for", "read_screen", "extract_text", "ai_prompt", "run_command", "error"
+    )'''
+s, n = known_pattern.subn(lambda _: known_replacement, s, count=1)
+if n != 1:
+    raise SystemExit("LLMResponseValidator knownActions anchor mismatch")
+p.write_text(s)
+
+# Planner can request Termux/SSH and receive captured output.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+if "import com.openjarvis.bridge.TermuxRunner" not in s:
+    s = s.replace("package com.openjarvis.agent\n",
+                  "package com.openjarvis.agent\n\nimport com.openjarvis.bridge.TermuxRunner\n", 1)
+s = s.replace('screenshot   → {"action":"screenshot"}\n', "")
+if 'run_command  → {"action":"run_command"' not in s:
+    s = s.replace('read_screen  → {"action":"read_screen"}',
+        'run_command  → {"action":"run_command","value":"shell command","outputKey":"command_output"}\nread_screen  → {"action":"read_screen"}', 1)
+s = s.replace("- Use ai_prompt to delegate complex reasoning to installed AI apps",
+    "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code\n- Use ai_prompt to delegate complex reasoning to installed AI apps", 1)
+run_anchor = '''                              Action.READ_SCREEN, Action.EXTRACT_TEXT -> {
+                                  workingMemory.set(action.outputKey ?: "screen_text", readScreenText())
+                                  null
+                              }
+'''
+run_case = run_anchor + '''                              Action.RUN_COMMAND -> {
+                                  val command = workingMemory.interpolate(action.value ?: "")
+                                  if (command.isBlank()) "run_command has no command value" else {
+                                      val result = TermuxRunner.run(context, command)
+                                      val output = buildString {
+                                          if (result.stdout.isNotBlank()) append(result.stdout)
+                                          if (result.stderr.isNotBlank()) append("\\nSTDERR:\\n").append(result.stderr)
+                                          append("\\nexit_code=").append(result.exitCode)
+                                          if (result.errorMessage.isNotBlank()) append("\\ntermux_error=").append(result.errorMessage)
+                                      }.take(12000)
+                                      action.outputKey?.let { workingMemory.set(it, output) }
+                                      when {
+                                          result.errorCode != -1 -> "Termux internal error: " + result.errorMessage
+                                          result.exitCode != 0 -> "Termux command exited with code " + result.exitCode + ": " + output.take(1200)
+                                          else -> null
+                                      }
+                                  }
+                              }
+'''
+if s.count(run_anchor) != 1:
+    raise SystemExit("AgentCore Termux action insertion anchor mismatch")
+s = s.replace(run_anchor, run_case, 1)
+p.write_text(s)
+
+print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
+
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
 print("RUNTIME TASK EXECUTION PATCHES APPLIED")
