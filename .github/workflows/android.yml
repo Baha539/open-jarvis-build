@@ -726,6 +726,20 @@ jobs:
       - name: Build APK
         working-directory: source
         run: gradle --no-daemon --max-workers=2 assembleDebug
+      - name: Upload APK
+        if: always() && hashFiles('source/app/build/outputs/apk/debug/app-debug.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-debug-apk
+          path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Enable KVM for Android emulator
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
       - name: Launch APK in Android emulator and check startup
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -734,6 +748,8 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             set -euo pipefail
@@ -761,10 +777,3 @@ jobs:
           name: open-jarvis-startup-log
           path: startup-logcat.txt
           if-no-files-found: ignore
-      - name: Upload APK
-        if: always() && hashFiles('source/app/build/outputs/apk/debug/app-debug.apk') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: open-jarvis-debug-apk
-          path: source/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
