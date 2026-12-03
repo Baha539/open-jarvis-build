@@ -36,7 +36,10 @@ old_start = '''fun executeTask(cleanCommand: String) {
             taskMutex.withLock {
                 try {'''
 new_start = '''fun executeTask(cleanCommand: String) {
-        _state.value = AgentState.Idle
+        // Never replace a task while it is running or awaiting the owner's decision.
+        // This prevents a stale approval dialog from authorizing a newer plan.
+        if (_state.value is AgentState.Running || _state.value is AgentState.AwaitingConfirmation) return
+        _state.value = AgentState.Running("preparing task...")
         scope.launch {
             taskMutex.withLock {
                 workingMemory = TaskWorkingMemory()
