@@ -73,6 +73,34 @@ action_replacement = '''    private suspend fun executeActions(actions: List<Act
                             }
                         }
                     }
+                    Action.OPEN_URL -> {
+                        val rawUrl = workingMemory.interpolate(action.value ?: action.text ?: "").trim()
+                        val uri = try { android.net.Uri.parse(rawUrl) } catch (_: Exception) { null }
+                        when {
+                            uri == null || uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank() ->
+                                "Only valid HTTP/HTTPS website URLs can be opened"
+                            else -> try {
+                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                if (intent.resolveActivity(context.packageManager) == null) "No browser is installed"
+                                else { context.startActivity(intent); null }
+                            } catch (e: Exception) {
+                                "Could not open website: " + (e.message ?: e.javaClass.simpleName)
+                            }
+                        }
+                    }
+                    Action.WEB_SEARCH -> {
+                        val query = workingMemory.interpolate(action.text ?: action.value ?: "").trim()
+                        if (query.isBlank()) "Search query is empty" else try {
+                            val uri = android.net.Uri.parse("https://www.google.com/search?q=" + android.net.Uri.encode(query))
+                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (intent.resolveActivity(context.packageManager) == null) "No browser is installed"
+                            else { context.startActivity(intent); null }
+                        } catch (e: Exception) {
+                            "Could not start Google search: " + (e.message ?: e.javaClass.simpleName)
+                        }
+                    }
                     Action.TAP -> {
                         val target = action.text
                         when {
@@ -672,6 +700,9 @@ s = p.read_text()
 if "const val RUN_COMMAND" not in s:
     s = s.replace('        const val AI_PROMPT = "ai_prompt"',
                   '        const val AI_PROMPT = "ai_prompt"\n        const val RUN_COMMAND = "run_command"', 1)
+if "const val OPEN_URL" not in s:
+    s = s.replace('        const val RUN_COMMAND = "run_command"',
+                  '        const val RUN_COMMAND = "run_command"\n        const val OPEN_URL = "open_url"\n        const val WEB_SEARCH = "web_search"', 1)
 p.write_text(s)
 
 p = Path("source/app/src/main/java/com/openjarvis/agent/LLMResponseValidator.kt")
@@ -680,7 +711,7 @@ known_pattern = re.compile(r'(?ms)    private val knownActions = setOf\(.*?    \
 known_replacement = '''    private val knownActions = setOf(
         "open_app", "tap", "tap_coords", "long_press", "type", "clear_type",
         "swipe", "scroll", "press_back", "press_home", "press_recents",
-        "wait_for", "read_screen", "extract_text", "ai_prompt", "run_command", "error"
+        "wait_for", "read_screen", "extract_text", "ai_prompt", "run_command", "open_url", "web_search", "error"
     )'''
 s, n = known_pattern.subn(lambda _: known_replacement, s, count=1)
 if n != 1:
@@ -1564,6 +1595,8 @@ guidance = [
     "- Do not blanket-refuse tasks merely because they involve data about another person or organization. Process third-party data when the user supplied it or has legitimate granted access, and apply the source's existing permissions and scope.",
     "- Use the user's authorized access. Do not bypass authentication, access controls, another person's consent, or Android permissions.",
     "- If a required permission or capability is unavailable, report the exact technical prerequisite instead of claiming success.",
+    "- open_url: open a user-requested HTTP/HTTPS website with {\"action\":\"open_url\",\"value\":\"https://example.com\"}; then inspect the page with read_screen and interact using tap/type/wait_for.",
+    "- web_search: search Google with {\"action\":\"web_search\",\"text\":\"search terms\"}; inspect results and continue with supported browser actions.",
 ]
 if len(legacy) == 1:
     lines[legacy[0]:legacy[0] + 1] = guidance
