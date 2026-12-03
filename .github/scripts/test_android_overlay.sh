@@ -42,6 +42,7 @@ sleep 2
 adb shell uiautomator dump /sdcard/jarvis-expanded.xml >/dev/null
 adb pull /sdcard/jarvis-expanded.xml "$GITHUB_WORKSPACE/jarvis-expanded.xml" >/dev/null
 grep -Eq 'command|EditText' "$GITHUB_WORKSPACE/jarvis-expanded.xml"
+grep -q 'Run command' "$GITHUB_WORKSPACE/jarvis-expanded.xml"
 
 adb shell input text 'approval_test'
 sleep 1
