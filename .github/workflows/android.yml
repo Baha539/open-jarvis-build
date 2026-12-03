@@ -555,12 +555,12 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/builder/AppBuilderMode.kt")
           s = p.read_text()
           if "    enum class Complexity" not in s:
-              s = s.replace("    sealed class BuildState {", "    enum class Complexity { SIMPLE, MEDIUM, COMPLEX }\\n\\n    sealed class BuildState {", 1)
+              s = s.replace("    sealed class BuildState {", "    enum class Complexity { SIMPLE, MEDIUM, COMPLEX }\n\n    sealed class BuildState {", 1)
           s = s.replace("val complexity: Complexity", "val complexity: AppBuilderMode.Complexity")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/local/ModelManager.kt")
-          s = p.read_text().replace("_state.value = ModelState.Loading\\n", "_state.value = ModelState.Loading(tier)\\n")
+          s = p.read_text().replace("_state.value = ModelState.Loading\n", "_state.value = ModelState.Loading(tier)\n")
           s = s.replace("_state.value = ModelState.Loading", "_state.value = ModelState.Loading(tier)")
           s = s.replace("ModelStateLoaded(tier)", "ModelState.Loaded(tier)")
           p.write_text(s)
@@ -568,14 +568,14 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
           s = p.read_text()
           s = s.replace("sbn.packageName in messagingApps", 'sbn.packageName in setOf("com.whatsapp", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.instagram.android", "com.facebook.orca", "org.telegram.messenger", "com.slack", "com.discord")')
-          s = re.sub(r"\\n    companion object \\{\\s*private val messagingApps = listOf\\([\\s\\S]*?\\n    \\}\\n\\}", "\\n}", s, count=1)
+          s = re.sub(r"\n    companion object \{\s*private val messagingApps = listOf\([\s\S]*?\n    \}\n\}", "\n}", s, count=1)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
           s = p.read_text()
-          s = re.sub(r"(?m)^import okhttp3\\.Request(?:Body)?(?:\\.Companion\\.toRequestBody)?\\s*\\n", "", s)
-          s = re.sub(r"(?m)^import okhttp3\\.MediaType\\.Companion\\.toMediaType\\s*\\n", "", s)
-          s = s.replace("package com.openjarvis.mcp\\n", "package com.openjarvis.mcp\\n\\nimport okhttp3.Request\\nimport okhttp3.MediaType.Companion.toMediaType\\nimport okhttp3.RequestBody.Companion.toRequestBody\\n")
+          s = re.sub(r"(?m)^import okhttp3\.Request(?:Body)?(?:\.Companion\.toRequestBody)?\s*\n", "", s)
+          s = re.sub(r"(?m)^import okhttp3\.MediaType\.Companion\.toMediaType\s*\n", "", s)
+          s = s.replace("package com.openjarvis.mcp\n", "package com.openjarvis.mcp\n\nimport okhttp3.Request\nimport okhttp3.MediaType.Companion.toMediaType\nimport okhttp3.RequestBody.Companion.toRequestBody\n")
           s = s.replace("import okhttp3.RequestBody.Companion.toRequestBodyBody", "import okhttp3.RequestBody.Companion.toRequestBody")
           p.write_text(s)
 
@@ -583,7 +583,7 @@ jobs:
           s = p.read_text()
           s = s.replace("lifecycleScope.launch {", "CoroutineScope(Dispatchers.Main).launch {")
           if "import kotlinx.coroutines.CoroutineScope" not in s:
-              s = s.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.CoroutineScope\\nimport kotlinx.coroutines.Dispatchers\\nimport kotlinx.coroutines.delay")
+              s = s.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
