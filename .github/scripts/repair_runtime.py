@@ -1503,7 +1503,7 @@ elif len(legacy) == 0:
     lines.extend(guidance)
 else:
     raise SystemExit(f"AgentCore broad refusal prompt ambiguous: found {len(legacy)} legacy rules")
-new_prompt = "\\n".join(lines)
+new_prompt = "\n".join(lines)
 s = s[:triple_start + 3] + new_prompt + s[triple_end:]
 p.write_text(s)
 print("UPDATED TASK GUIDANCE; AUTHENTICATION AND ACCESS CONTROLS RETAINED")
