@@ -466,7 +466,7 @@ assert "pendingConfirmationActions = actions" in agent
 assert "fun confirmPendingTask(confirmed: Boolean)" in agent
 assert "onApproval(true)" in ui and "onApproval(false)" in ui
 assert "agentCore.confirmPendingTask(true)" in svc and "agentCore.confirmPendingTask(false)" in svc
-assert "showConfirmation(message)" in svc and "manager.addView(root, params)" in svc
+assert "showConfirmation(state.message)" in svc and "manager.addView(root, params)" in svc
 assert "EditText(this)" in svc and "Run command" in svc
 assert "onStartBridge = onStartOverlay" in dash or "Button(onClick = onStartOverlay" in dash
 assert "Auto-proceeds in" not in (ROOT/"agent/RiskyActionConfirmation.kt").read_text()
