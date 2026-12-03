@@ -430,7 +430,7 @@ fi
 if [[ -z "$command_text" ]]; then echo "Empty command" >&2; exit 1; fi
 escaped="$(json_escape "$command_text")"
 printf '{"cmd":"%s","requestId":"%s"}\n' "$escaped" "$$" |
-  socat -T "$TIMEOUT_SECONDS" - "ABSTRACT-CONNECT:\${SOCKET_NAME}"
+  socat -T "$TIMEOUT_SECONDS" - "ABSTRACT-CONNECT:${SOCKET_NAME}"
 ''')
 cli.chmod(0o755)
 
@@ -461,6 +461,9 @@ bridge=(ROOT/"bridge/SocketServer.kt").read_text()
 assert "LocalServerSocket(SOCKET_NAME)" in bridge
 assert "client.peerCredentials.uid in allowedUids" in bridge
 assert "Process.myUid()" not in bridge
+cli=(Path("source/scripts/jarvis.sh")).read_text()
+assert "ABSTRACT-CONNECT:${SOCKET_NAME}" in cli
+assert "ABSTRACT-CONNECT:\\${SOCKET_NAME}" not in cli
 print("OWNER_APPROVAL_FLOW_CONNECTED")
 print("APPROVAL_REQUIRED_FOR_EVERY_TASK=true")
 print("DECLINE_EXECUTES_ZERO_ACTIONS=true")
