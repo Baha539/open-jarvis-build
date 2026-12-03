@@ -88,6 +88,18 @@ jobs:
           fi
           grep -n "com.google.android.material:material:" "$FILE"
 
+      - name: Fix Android XML Material theme
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          THEME="app/src/main/res/values/themes.xml"
+          test -f "$THEME"
+          grep -q 'parent="Theme.Material3.Light.NoActionBar"' "$THEME"
+          sed -i 's/parent="Theme.Material3.Light.NoActionBar"/parent="Theme.MaterialComponents.Light.NoActionBar"/' "$THEME"
+          grep -q 'parent="Theme.MaterialComponents.Light.NoActionBar"' "$THEME"
+          grep -n 'parent=' "$THEME"
+
       - name: Verify AndroidX configuration
         working-directory: source
         run: |
