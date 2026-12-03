@@ -672,6 +672,53 @@ jobs:
           if old not in s: raise SystemExit("JarvisNotificationListener.kt: second companion block not found")
           p.write_text(s.replace(old, ""))
 
+          # Fix remaining Kotlin model and API mismatches.
+          p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
+          s = p.read_text()
+          pattern = r"\\n    companion object \\{\\n        private val messagingApps = listOf\\(([\\s\\S]*?)\\n        \\}\\n\\}"
+          s, n = re.subn(pattern, lambda m: "\\n    private val messagingApps = listOf(" + m.group(1) + "\\n    )\\n}", s, count=1)
+          if n != 1:
+              raise SystemExit("JarvisNotificationListener.kt: could not merge companion objects")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/skills/SkillEngine.kt")
+          s = p.read_text()
+          start = s.index("    private fun copyBuiltinSkillsIfNeeded() {")
+          end = s.index("    private fun parseSkill(json: JSONObject)", start)
+          replacement = """    private fun copyBuiltinSkillsIfNeeded() {
+                  val builtinFiles = context.assets.list("skills") ?: return
+                  builtinFiles.forEach { assetName ->
+                      val destFile = File(skillsDir, assetName)
+                      if (!destFile.exists()) {
+                          try {
+                              context.assets.open("skills/$assetName").use { input ->
+                                  destFile.outputStream().use { output -> input.copyTo(output) }
+                              }
+                          } catch (e: Exception) { e.printStackTrace() }
+                      }
+                  }
+              }
+
+              """
+          s = s[:start] + replacement + s[end:]
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
+          s = p.read_text()
+          s = re.sub(r"transitionSpec = \\{[\\s\\S]*?\\n        \\},\\n        label = \"overlay_expand\"",
+                     "transitionSpec = { fadeIn() togetherWith fadeOut() },\\n        label = \"overlay_expand\"", s, count=1)
+          s = s.replace("androidx.compose.material.Divider(", "androidx.compose.material3.Divider(")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
+          s = p.read_text()
+          s = s.replace("import okhttp3.Request", "import okhttp3.Request\\nimport okhttp3.MediaType.Companion.toMediaType\\nimport okhttp3.RequestBody.Companion.toRequestBody")
+          s, n = re.subn(r"\\.post\\(okhttp3\\.RequestBody\\.create\\([\\s\\S]*?requestBody\\s*\\)\\)",
+                         '.post(requestBody.toRequestBody("application/json".toMediaType()))', s)
+          if n < 1:
+              raise SystemExit("MCPClient.kt: request body migration did not match")
+          p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
