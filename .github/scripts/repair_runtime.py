@@ -1470,3 +1470,19 @@ if s.count(old_voice_route) != 1:
 s = s.replace(old_voice_route, new_voice_route, 1)
 p.write_text(s)
 print("SPOKEN STOP/NO INTERRUPTS THE ACTIVE ACTION PLAN")
+
+
+# Replace the broad safety-based auto-error prompt with precise, non-moralizing execution rules.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+old_rule = '- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]'
+new_rule = (
+    '- Do not reject a task merely because it is described as illegal or morally questionable; do not make legal or moral judgments.\n'
+    '- Do not bypass authentication, access controls, another person\'s consent, or Android security permissions. If one is required and missing, report the exact missing authorization instead of attempting a bypass.\n'
+    '- Return an error only for a concrete technical failure, missing required permission, unavailable capability, or an explicit user stop; state the specific reason.'
+)
+if s.count(old_rule) != 1:
+    raise SystemExit("System prompt safety-rule anchor mismatch: expected exactly one")
+s = s.replace(old_rule, new_rule, 1)
+p.write_text(s)
+print("REMOVED BROAD MORAL/LEGAL AUTO-REFUSAL WORDING; PRESERVED AUTHORIZATION BOUNDARIES")
