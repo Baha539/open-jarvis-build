@@ -496,16 +496,39 @@ cli.chmod(0o755)
 # Declare Termux package visibility so the bridge can resolve its real Linux UID.
 manifest=ROOT.parents[2]/"AndroidManifest.xml"
 ms=manifest.read_text()
-accessibility_exported_anchor = 'android:name=".accessibility.JarvisAccessibilityService"' + chr(10) + '            android:exported="false"'
-if ms.count(accessibility_exported_anchor) != 1:
-    raise SystemExit("accessibility service manifest export anchor mismatch")
-ms = ms.replace(accessibility_exported_anchor,
-                'android:name=".accessibility.JarvisAccessibilityService"' + chr(10) + '            android:exported="true"', 1)
+service_source = ROOT/"accessibility/JarvisAccessibilityService.kt"
+if not service_source.is_file():
+    raise SystemExit(f"Accessibility service Kotlin source missing: {service_source}")
+service_fqcn = "com.openjarvis.accessibility.JarvisAccessibilityService"
+service_block = """        <service
+            android:name="com.openjarvis.accessibility.JarvisAccessibilityService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>"""
+# Replace any existing declaration as a complete XML block; otherwise insert it.
+pattern = re.compile(r'(?s)        <service\\s+android:name="(?:\\.accessibility\\.JarvisAccessibilityService|com\\.openjarvis\\.accessibility\\.JarvisAccessibilityService)".*?</service>')
+ms, service_count = pattern.subn(service_block, ms)
+if service_count == 0:
+    insert_before = '        <service\\n            android:name=".ui.OverlayService"'
+    if ms.count(insert_before) != 1:
+        raise SystemExit("cannot locate OverlayService insertion point for Accessibility declaration")
+    ms = ms.replace(insert_before, service_block + "\\n\\n" + insert_before, 1)
+if ms.count('android:name="com.openjarvis.accessibility.JarvisAccessibilityService"') != 1:
+    raise SystemExit("final manifest must contain exactly one fully-qualified Jarvis Accessibility service")
+if 'android.permission.BIND_ACCESSIBILITY_SERVICE' not in ms[ms.index(service_block):ms.index(service_block)+len(service_block)]:
+    raise SystemExit("Accessibility service binding permission missing")
 if '<package android:name="com.termux"' not in ms:
-    anchor='    xmlns:tools="http://schemas.android.com/tools">\n'
+    anchor='    xmlns:tools="http://schemas.android.com/tools">\\n'
     if ms.count(anchor)!=1: raise SystemExit("manifest package-visibility insertion anchor mismatch")
     ms=ms.replace(anchor,anchor+'\\n    <queries><package android:name="com.termux" /></queries>\\n',1)
 manifest.write_text(ms)
+print("ACCESSIBILITY_MANIFEST_DECLARATION_VERIFIED")
 
 agent=(ROOT/"agent/AgentCore.kt").read_text()
 ui=(ROOT/"ui/overlay/FloatingOverlayWidget.kt").read_text()
