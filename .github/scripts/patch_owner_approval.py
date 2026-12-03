@@ -353,16 +353,8 @@ if "override fun onResume()" not in s:
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {''',"permission refresh lifecycle")
-old_permission_check = '''    private fun isAccessibilityServiceEnabled(): Boolean {
-        val enabledServices = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-
-        val componentName = ComponentName(this, JarvisAccessibilityService::class.java)
-        return enabledServices.contains(componentName.flattenToString())
-    }'''
-new_permission_check = '''    private fun isAccessibilityServiceEnabled(): Boolean {
+permission_check = re.compile(r'(?ms)^    private fun isAccessibilityServiceEnabled\\(\\): Boolean \\{.*?^    \\}')
+permission_check_replacement = '''    private fun isAccessibilityServiceEnabled(): Boolean {
         val enabledServices = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
@@ -372,7 +364,10 @@ new_permission_check = '''    private fun isAccessibilityServiceEnabled(): Boole
             ComponentName.unflattenFromString(raw.trim()) == componentName
         }
     }'''
-s=once(s, old_permission_check, new_permission_check, "normalized accessibility component matching")
+s, permission_check_count = permission_check.subn(lambda _: permission_check_replacement, s, count=1)
+if permission_check_count != 1:
+    raise SystemExit("MainActivity accessibility checker replacement mismatch")
+
 
 s=once(s,"                val accessibilityEnabled = isAccessibilityServiceEnabled()\n                val overlayEnabled = Settings.canDrawOverlays(this)",
        "                val accessibilityEnabled = remember(permissionRefresh) { isAccessibilityServiceEnabled() }\n                val overlayEnabled = remember(permissionRefresh) { Settings.canDrawOverlays(this) }",
