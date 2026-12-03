@@ -677,10 +677,13 @@ s, n = known_pattern.subn(lambda _: known_replacement, s, count=1)
 if n != 1:
     raise SystemExit("LLMResponseValidator knownActions anchor mismatch")
 # Reject partially understood plans rather than silently dropping unknown actions.
-s = s.replace("isValid = actions.isNotEmpty(),", "isValid = errors.isEmpty() && actions.isNotEmpty()", 1)
+s = s.replace("isValid = actions.isNotEmpty(),", "isValid = errors.isEmpty() && actions.isNotEmpty(),", 1)
 s = re.sub(
     r'(?ms)        if \(actions\.size > 50\) \{.*?        \}',
-    '        if (actions.size > 50) {\n            errors.add("Action plan exceeds the 50-step execution limit")\n            return ValidationResult(false, emptyList(), errors, false)\n        }',
+    """        if (actions.size > 50) {
+            errors.add("Action plan exceeds the 50-step execution limit")
+            return ValidationResult(false, emptyList(), errors, false)
+        }""",
     s,
     count=1
 )
