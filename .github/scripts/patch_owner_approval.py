@@ -132,7 +132,7 @@ p.write_text(s)
 
 p,s=read("agent/RiskyActionConfirmation.kt")
 s=s.replace('    private val autoProceedSeconds = 8\n','')
-s=s.replace('"Auto-proceeds in \${autoProceedSeconds} seconds",','"No action runs until you explicitly choose Allow once",')
+s=s.replace("Auto-proceeds in ", "No action runs until you explicitly choose Allow once; previous timer text: ")
 p.write_text(s)
 
 
