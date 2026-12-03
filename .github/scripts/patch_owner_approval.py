@@ -143,6 +143,92 @@ s=s.replace('    private val autoProceedSeconds = 8\n','')
 s=s.replace('"Auto-proceeds in \${autoProceedSeconds} seconds",','"No action runs until you explicitly choose Allow once",')
 p.write_text(s)
 
+
+# Replace the unauthenticated loopback TCP bridge with Android local sockets.
+p,s=read("bridge/SocketServer.kt")
+for imp in ["import android.net.LocalServerSocket\n","import android.net.LocalSocket\n"]:
+    if imp not in s: s=s.replace("import android.content.Context\n","import android.content.Context\n"+imp,1)
+for imp in ["import android.os.Process\n","import java.net.ServerSocket\n","import java.net.Socket\n","import java.net.InetAddress\n"]:
+    s=s.replace(imp,"")
+s=s.replace("private var serverSocket: ServerSocket? = null","private var serverSocket: LocalServerSocket? = null")
+s=re.sub(r'(?ms)^    private val socketFile: java\.io\.File\n        get\(\) = .*?\n\n','',s,count=1)
+s=re.sub(r'(?ms)^        val sockFile = socketFile\n        if \(sockFile\.exists\(\)\) \{\n            sockFile\.delete\(\)\n        \}\n','',s,count=1)
+s=s.replace('private val allowedUids = setOf(\n        context.applicationInfo.uid,\n        2000,\n        "com.termux".hashCode()\n    )',
+'''private val allowedUids = buildSet {
+        add(context.applicationInfo.uid)
+        add(2000)
+        try { add(context.packageManager.getApplicationInfo("com.termux", 0).uid) } catch (_: Exception) { }
+    }''')
+s=re.sub(r'(?ms)^    private fun isAuthorized\(\): Boolean \{.*?^    \}\n', '''    private fun isAuthorized(client: LocalSocket): Boolean {
+        return try { client.peerCredentials.uid in allowedUids } catch (_: Exception) { false }
+    }
+''',s,count=1)
+s=s.replace('private const val SOCKET_NAME = "jarvis.port"','const val SOCKET_NAME = "jarvis_bridge"')
+accept=re.compile(r'(?ms)^    private suspend fun acceptConnections\(\).*?^    \}\n')
+accept_replacement='''    private suspend fun acceptConnections() = withContext(Dispatchers.IO) {
+        try {
+            serverSocket = LocalServerSocket(SOCKET_NAME)
+            runningPort = 0
+            while (isRunning) {
+                try {
+                    val client = serverSocket?.accept() ?: break
+                    scope.launch { handleClient(client) }
+                } catch (e: Exception) {
+                    if (isRunning) delay(100)
+                }
+            }
+        } catch (e: Exception) {
+            if (isRunning) e.printStackTrace()
+        }
+    }
+'''
+s,n=accept.subn(lambda _:accept_replacement,s,count=1)
+if n!=1: raise SystemExit(f"bridge listener replacement mismatch: {n}")
+s=s.replace('private suspend fun handleClient(clientSocket: Socket)','private suspend fun handleClient(clientSocket: LocalSocket)')
+s=s.replace('if (!isAuthorized()) {','if (!isAuthorized(clientSocket)) {')
+s=s.replace('            append("\\\\\\"port\\\\\\": $runningPort")','            append("\\\\\\"transport\\\\\\": \\\\"android-local-socket\\\\\\",")\\n            append("\\\\\\"socket\\\\\\": \\\\"$SOCKET_NAME\\\\\\"")')
+if "Process.myUid()" in s: raise SystemExit("unsafe self-UID authorization remains")
+if "ServerSocket(" in s or "Socket(18787" in s: raise SystemExit("TCP listener remains in bridge")
+p.write_text(s)
+
+cli=Path("source/scripts/jarvis.sh")
+cli.write_text(r'''#!/bin/bash
+set -euo pipefail
+SOCKET_NAME="jarvis_bridge"
+TIMEOUT_SECONDS=900
+show_help() {
+  cat <<'EOF'
+Open Jarvis CLI Bridge
+Usage: jarvis <command>
+       echo "command" | jarvis
+       jarvis status|history|providers|memory
+Requires: socat
+EOF
+}
+json_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\t/\\t/g; :a;N;$!ba;s/\n/\\n/g'
+}
+if [[ $# -gt 0 && "$1" == "--help" ]]; then show_help; exit 0; fi
+if ! command -v socat >/dev/null 2>&1; then
+  echo "Install socat in Termux: pkg install socat" >&2
+  exit 1
+fi
+if [[ $# -gt 0 ]]; then
+  command_text="$1"
+elif [[ ! -t 0 ]]; then
+  command_text="$(cat)"
+else
+  show_help
+  exit 1
+fi
+if [[ -z "$command_text" ]]; then echo "Empty command" >&2; exit 1; fi
+escaped="$(json_escape "$command_text")"
+printf '{"cmd":"%s","requestId":"%s"}\n' "$escaped" "$$" |
+  socat -T "$TIMEOUT_SECONDS" - "ABSTRACT-CONNECT:\${SOCKET_NAME}"
+''')
+cli.chmod(0o755)
+
+
 agent=(ROOT/"agent/AgentCore.kt").read_text()
 ui=(ROOT/"ui/overlay/FloatingOverlayWidget.kt").read_text()
 svc=(ROOT/"ui/OverlayService.kt").read_text()
