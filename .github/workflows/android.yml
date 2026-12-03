@@ -59,13 +59,11 @@ jobs:
           if s.count(anchor) != 1:
               raise SystemExit("MCPClient.kt: import anchor mismatch")
           s = s.replace(anchor, anchor + "import okhttp3.MediaType.Companion.toMediaType\nimport okhttp3.RequestBody.Companion.toRequestBody\n")
-          old = """okhttp3.RequestBody.create(
-                      "application/json".toByteArray().to okhttp3.MediaType.get("application/json"),
-                      requestBody
-                  )"""
-          if s.count(old) != 3:
-              raise SystemExit(f"MCPClient.kt: expected 3 malformed request bodies, found {s.count(old)}")
-          s = s.replace(old, 'requestBody.toRequestBody("application/json".toMediaType())')
+          import re
+          pattern = r'okhttp3\\.RequestBody\\.create\\(\\s*"application/json"\\.toByteArray\\(\\)\\.to okhttp3\\.MediaType\\.get\\("application/json"\\),\\s*requestBody\\s*\\)'
+          s, count = re.subn(pattern, 'requestBody.toRequestBody("application/json".toMediaType())', s)
+          if count != 3:
+              raise SystemExit(f"MCPClient.kt: expected 3 malformed request bodies, found {count}")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/automation/AutomationDB.kt")
