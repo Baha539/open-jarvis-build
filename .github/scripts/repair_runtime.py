@@ -911,12 +911,8 @@ s = s.replace(
     "fun executeTask(cleanCommand: String) {\n                  pendingConfirmationActions = null\n                  pendingConfirmationCommand = null\n                  _state.value = AgentState.Idle",
     1
 )
-preflight = '''                        if (actions.any { it.action == Action.ERROR }) {
-                            val reason = actions.first { it.action == Action.ERROR }.message ?: "The planner could not produce an executable action plan"
-                            _state.value = AgentState.Error(reason)
-                            graphifyRepo.logTask(cleanCommand, "planning failed: " + reason, universalAdapter.getProviderName(), latency)
-                            return@fold
-                        }
+preflight = '''                        // ERROR steps are shown in the plan and reported individually by the executor.
+                        // They must not abort independent steps or skip the owner's one-time approval.
                         val confirmationAction = actions.firstOrNull { requiresUserConfirmation(it) }
                         if (confirmationAction != null) {
                             pendingConfirmationActions = actions
@@ -941,7 +937,7 @@ s = s.replace(anchor, preflight + anchor, 1)
 method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
         // One explicit owner approval is requested for the complete planned task.
         // Individual actions do not trigger additional confirmation prompts.
-        return action.action != Action.ERROR
+        return true
     }
 
     fun confirmPendingTask(confirmed: Boolean) {
