@@ -419,7 +419,7 @@ jobs:
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/local/ModelManager.kt")
-          s = p.read_text().replace("_state.value = ModelState.Loading", "_state.value = ModelState.Loading(tier)")
+          s = p.read_text().replace("_state.value = ModelState.Loading\\n", "_state.value = ModelState.Loading(tier)\\n")
           s = s.replace("ModelStateLoaded(tier)", "ModelState.Loaded(tier)")
           p.write_text(s)
 
@@ -536,6 +536,7 @@ jobs:
               p = Path("source") / path
               s = p.read_text()
               n = s.count(old)
+              if n == 0 and (not new or new in s): return
               if n != count: raise SystemExit(f"{path}: expected {count} exact match(es), found {n}")
               p.write_text(s.replace(old, new))
 
