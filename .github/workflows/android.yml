@@ -719,6 +719,18 @@ jobs:
               raise SystemExit("MCPClient.kt: request body migration did not match")
           p.write_text(s)
 
+          # Normalize the notification listener's second companion object into an instance property.
+          p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
+          s = p.read_text()
+          idx = s.rfind("    companion object {")
+          if idx >= 0:
+              end = s.rfind("\\n}")
+              block = s[idx:end]
+              block = block.replace("    companion object {", "", 1)
+              block = re.sub(r"\\n    \\}$", "", block)
+              s = s[:idx] + "    " + block.strip("\\n") + "\\n}" + s[end+2:]
+          p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
