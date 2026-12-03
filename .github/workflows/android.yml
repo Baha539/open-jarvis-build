@@ -691,6 +691,17 @@ jobs:
           s = s.replace('okhttp3.MediaType.parse("application/json")', '"application/json".toMediaType()')
           p.write_text(s)
 
+          # Fix launcher activity: Kotlin class is in com.openjarvis.ui, not com.openjarvis.
+          p = Path("source/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          old = 'android:name=".MainActivity"'
+          if s.count(old) != 1:
+              raise SystemExit(f"AndroidManifest.xml: expected one launcher MainActivity declaration, found {s.count(old)}")
+          s = s.replace(old, 'android:name=".ui.MainActivity"')
+          if 'android:name=".ui.MainActivity"' not in s:
+              raise SystemExit("AndroidManifest.xml: launcher activity fix did not apply")
+          p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
