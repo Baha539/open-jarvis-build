@@ -498,7 +498,7 @@ s = s.replace("                val agentState by agentCore.state.collectAsState(
                         voiceManager.resetState()
                     }
                 }''', 1)
-s = s.replace("                if (!accessibilityEnabled || !overlayEnabled) {", "                if (!accessibilityEnabled) {", 1)
+# Keep both Android special permissions visible in PermissionScreen; dashboard opens only after both are granted.
 dashboard_args_pattern = re.compile(
     r'(?m)^(\s*)onStartOverlay = \{ startOverlayService\(\) \},\n\1onOpenSettings = \{ openSettings\(\) \},\n\1graphifyRepo = graphifyRepo,'
 )
