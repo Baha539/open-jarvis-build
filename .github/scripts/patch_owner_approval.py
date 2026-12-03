@@ -221,6 +221,16 @@ printf '{"cmd":"%s","requestId":"%s"}\n' "$escaped" "$$" |
 cli.chmod(0o755)
 
 
+
+# Declare Termux package visibility so the bridge can resolve its real Linux UID.
+manifest=ROOT.parents[2]/"AndroidManifest.xml"
+ms=manifest.read_text()
+if '<package android:name="com.termux"' not in ms:
+    anchor='    xmlns:tools="http://schemas.android.com/tools">\n'
+    if ms.count(anchor)!=1: raise SystemExit("manifest package-visibility insertion anchor mismatch")
+    ms=ms.replace(anchor,anchor+'\\n    <queries><package android:name="com.termux" /></queries>\\n',1)
+manifest.write_text(ms)
+
 agent=(ROOT/"agent/AgentCore.kt").read_text()
 ui=(ROOT/"ui/overlay/FloatingOverlayWidget.kt").read_text()
 svc=(ROOT/"ui/OverlayService.kt").read_text()
@@ -233,6 +243,10 @@ assert "onApproval = { agentCore.confirmPendingTask(it) }" in svc
 assert "FloatingOverlayWidget(" in svc and "manager.addView(view, params)" in svc
 assert "onStartBridge = onStartOverlay" in dash or "Button(onClick = onStartOverlay" in dash
 assert "Auto-proceeds in" not in (ROOT/"agent/RiskyActionConfirmation.kt").read_text()
+bridge=(ROOT/"bridge/SocketServer.kt").read_text()
+assert "LocalServerSocket(SOCKET_NAME)" in bridge
+assert "client.peerCredentials.uid in allowedUids" in bridge
+assert "Process.myUid()" not in bridge
 print("OWNER_APPROVAL_FLOW_CONNECTED")
 print("APPROVAL_REQUIRED_FOR_EVERY_TASK=true")
 print("DECLINE_EXECUTES_ZERO_ACTIONS=true")
