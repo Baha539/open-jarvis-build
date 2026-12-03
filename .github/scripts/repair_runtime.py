@@ -973,7 +973,7 @@ method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
     }
 
 '''
-method_pattern = re.compile(r'(?ms)^    private fun requiresUserConfirmation\\(action: Action\\): Boolean \\{.*?^    \\}\\n\\n    fun confirmPendingTask\\(confirmed: Boolean\\) \\{')
+method_pattern = re.compile(r'(?ms)^    private fun requiresUserConfirmation\(action: Action\): Boolean \{.*?^    \}\n\n    fun confirmPendingTask\(confirmed: Boolean\) \{')
 if method_pattern.search(s):
     s, method_count = method_pattern.subn(method.rstrip(), s, count=1)
     if method_count != 1:
