@@ -933,6 +933,7 @@ jobs:
           # Re-run after patcher syntax and Settings validation corrections.
           # Validate Termux command execution and explicit confirmation flow.
           # Executor action is inserted at the stable screenshot branch.
+          # Include the exhaustive AgentState and Settings scope fixes.
           python3 .github/scripts/repair_runtime.py
 
       - name: Configure AndroidX, Gradle memory and Maven mirror
