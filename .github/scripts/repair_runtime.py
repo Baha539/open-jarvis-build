@@ -814,6 +814,15 @@ s = s.replace('''                    onSaveProvider = { name, baseUrl, apiKey, m
 p.write_text(s)
 
 
+
+# Coroutine launch import required by the real Settings connection test.
+p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+s = p.read_text()
+if "import kotlinx.coroutines.launch" not in s:
+    s = s.replace("import com.openjarvis.llm.UniversalAdapter",
+                  "import com.openjarvis.llm.UniversalAdapter\nimport kotlinx.coroutines.launch", 1)
+p.write_text(s)
+
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
