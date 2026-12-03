@@ -957,22 +957,16 @@ p.write_text(s)
 # Keep the confirmation state exhaustive in the socket bridge and legacy overlay widgets.
 p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
 s = p.read_text()
-s = s.replace('''                              is AgentState.Error -> {
-                                  writer.println("{\\"requestId\\":\\"" + requestId + "\\",\\"status\\":\\"error\\",\\"result\\":\\"" + escapeJson(state.message) + "\\"}")
-                                  writer.flush()
-                                  cancel()
-                              }
-                              is AgentState.Idle -> Unit''',
-'''                              is AgentState.Error -> {
-                                  writer.println("{\\"requestId\\":\\"" + requestId + "\\",\\"status\\":\\"error\\",\\"result\\":\\"" + escapeJson(state.message) + "\\"}")
-                                  writer.flush()
-                                  cancel()
-                              }
-                              is AgentState.AwaitingConfirmation -> {
-                                  writer.println("{\\"requestId\\":\\"" + requestId + "\\",\\"status\\":\\"awaiting_confirmation\\",\\"result\\":\\"" + escapeJson(state.message) + "\\"}")
-                                  writer.flush()
-                              }
-                              is AgentState.Idle -> Unit''', 1)
+if "is AgentState.AwaitingConfirmation" not in s:
+    s = s.replace(
+        "is AgentState.Idle -> Unit",
+        '''is AgentState.AwaitingConfirmation -> {
+                                      writer.println("{\\"requestId\\":\\"" + requestId + "\\",\\"status\\":\\"awaiting_confirmation\\",\\"result\\":\\"" + escapeJson(state.message) + "\\"}")
+                                      writer.flush()
+                                  }
+                                  is AgentState.Idle -> Unit''',
+        1
+    )
 p.write_text(s)
 
 p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
