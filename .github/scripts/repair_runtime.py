@@ -1477,16 +1477,20 @@ print("SPOKEN STOP/NO INTERRUPTS THE ACTIVE ACTION PLAN")
 # Replace the broad moral/safety auto-refusal instruction with concrete execution guidance.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
-old_rule = '- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]'
+old_rule_pattern = re.compile(r'(?m)^\s*- If a task is impossible to do safely, return:.*$')
 new_rule = (
     '- Do not reject a task solely because of legal labels, wording, or moral judgments; analyze the concrete technical request.\n'
     '- Do not bypass authentication, access controls, another person\'s consent, or Android permissions. If required access is missing, report the exact technical prerequisite.\n'
     '- Return an error only for a concrete technical failure, unavailable capability, missing required permission, or explicit user cancellation; explain the specific reason.'
 )
-count = s.count(old_rule)
-if count != 1:
-    raise SystemExit("AgentCore broad refusal prompt anchor mismatch: expected 1, found " + str(count))
-p.write_text(s.replace(old_rule, new_rule, 1))
+matches = old_rule_pattern.findall(s)
+if len(matches) == 1:
+    s = old_rule_pattern.sub(lambda _: new_rule, s, count=1)
+elif len(matches) == 0 and '- Do not reject a task solely because of legal labels' in s:
+    print("BROAD REFUSAL PROMPT ALREADY REPLACED")
+else:
+    raise SystemExit("AgentCore broad refusal prompt mismatch: expected one legacy rule or an already-replaced rule")
+p.write_text(s)
 print("REPLACED BROAD REFUSAL PROMPT WITH CONCRETE TASK-ANALYSIS RULES")
 
 
