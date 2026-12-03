@@ -3,6 +3,8 @@ name: Build Open Jarvis APK
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -219,7 +221,7 @@ jobs:
               s = s.replace("import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight", "import androidx.compose.material.icons.filled.KeyboardArrowRight")
               s = s.replace("import androidx.compose.material.icons.automirrored.filled.KeyboardArrowUp", "import androidx.compose.material.icons.filled.KeyboardArrowUp")
               s = s.replace("Icons.AutoMirrored.Filled.", "Icons.Filled.")
-              s = s.replace("import androidx.compose.foundation.pointerInput\\n", "")
+              s = s.replace("import androidx.compose.foundation.pointerInput\n", "")
               p.write_text(s)
 
           # Repair additional upstream source inconsistencies exposed by Kotlin compilation.
@@ -232,13 +234,13 @@ jobs:
               p.write_text(s.replace(old, new))
 
           replace_in("app/src/main/java/com/openjarvis/accessibility/ActionExecutor.kt",
-                     "import com.openjarvis.agent.ActionPlan\\n", "")
+                     "import com.openjarvis.agent.ActionPlan\n", "")
           replace_in("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt",
                      "AccessibilityEvent.TYPE_ALL_MASK", "AccessibilityEvent.TYPES_ALL_MASK")
 
           p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
           s = p.read_text().replace("return@taskMutex.withLock", "return@withLock")
-          s = s.replace("cleanCommand = cleanCommand,\\n                            result =", "command = cleanCommand,\\n                            result =")
+          s = s.replace("cleanCommand = cleanCommand,\n                            result =", "command = cleanCommand,\n                            result =")
           s = s.replace("private val screenReader = ScreenReader(context)",
                         "private val screenReader by lazy { ScreenReader(JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
           p.write_text(s)
@@ -289,7 +291,7 @@ jobs:
           s = p.read_text()
           s = s.replace("private const val SOCKET_NAME = \"jarvis.port\"",
                         "const val SOCKET_NAME = \"jarvis.port\"")
-          s = s.replace("\\n    companion object {\\n        const val SOCKET_NAME = \"jarvis.port\"\\n    }", "")
+          s = s.replace("\n    companion object {\n        const val SOCKET_NAME = \"jarvis.port\"\n    }", "")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
@@ -297,11 +299,11 @@ jobs:
           s = s.replace("import com.openjarvis.graphify.GraphifyRepository",
                         "import com.openjarvis.graphify.GraphifyRepository\nimport com.openjarvis.accessibility.JarvisAccessibilityService")
           s = s.replace('extras.getCharSequence(Notification.EXTRA_SENDER_TEXT)', 'extras.getCharSequence(Notification.EXTRA_TITLE)')
-          s = s.replace("graphifyRepo?.logNotification(\\n                    \"${parsed.packageName}: ${parsed.title}\"\\n                )",
+          s = s.replace("graphifyRepo?.logNotification(\n                    \"${parsed.packageName}: ${parsed.title}\"\n                )",
                         "// Notification persistence is optional.")
-          s = s.replace("    companion object {\\n        private val messagingApps = listOf(",
+          s = s.replace("    companion object {\n        private val messagingApps = listOf(",
                         "        private val messagingApps = listOf(")
-          s = s.replace("            \"com.discord\"\\n        )\\n    }\\n}", "            \"com.discord\"\\n        )\\n}")
+          s = s.replace("            \"com.discord\"\n        )\n    }\n}", "            \"com.discord\"\n        )\n}")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt")
@@ -416,7 +418,7 @@ jobs:
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/local/ModelManager.kt")
-          s = p.read_text().replace("_state.value = ModelState.Loading\\n", "_state.value = ModelState.Loading(tier)\\n")
+          s = p.read_text().replace("_state.value = ModelState.Loading\n", "_state.value = ModelState.Loading(tier)\n")
           s = s.replace("ModelStateLoaded(tier)", "ModelState.Loaded(tier)")
           p.write_text(s)
 
@@ -764,7 +766,7 @@ jobs:
                         var actions = if (validation.isValid) validation.actions else null
                         if (actions == null) {
                             _state.value = AgentState.Running("repairing action plan...")
-                            val repairPrompt = "$cleanCommand\\n\\nRepair the previous invalid action plan. Validation errors: \${validation.errors.joinToString("; ")}. Return ONLY a valid JSON array of supported actions and continue the user's task."
+                            val repairPrompt = "$cleanCommand\n\nRepair the previous invalid action plan. Validation errors: \${validation.errors.joinToString("; ")}. Return ONLY a valid JSON array of supported actions and continue the user's task."
                             val retry = universalAdapter.complete(fullSystem, repairPrompt)
                             rawForParsing = retry.getOrNull() ?: rawForParsing
                             validation = LLMResponseValidator.validate(rawForParsing)
