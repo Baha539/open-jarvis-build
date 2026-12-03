@@ -10,10 +10,20 @@ adb install -r "$APK"
 adb shell am force-stop com.openjarvis
 
 adb shell appops set com.openjarvis SYSTEM_ALERT_WINDOW allow
-adb shell settings put secure enabled_accessibility_services com.openjarvis/.accessibility.JarvisAccessibilityService
+# Android stores accessibility components in fully-qualified ComponentName form.
+SERVICE_COMPONENT='com.openjarvis/com.openjarvis.accessibility.JarvisAccessibilityService'
+if ! adb shell dumpsys package com.openjarvis | grep -Fq 'com.openjarvis.accessibility.JarvisAccessibilityService'; then
+  echo "JarvisAccessibilityService is missing from the installed APK manifest" >&2
+  exit 1
+fi
+adb shell settings put secure enabled_accessibility_services "$SERVICE_COMPONENT"
 adb shell settings put secure accessibility_enabled 1
 ACCESSIBILITY_SETTING="$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')"
 ACCESSIBILITY_ENABLED="$(adb shell settings get secure accessibility_enabled | tr -d '\r')"
+if [[ "$ACCESSIBILITY_SETTING" != *"com.openjarvis.accessibility.JarvisAccessibilityService"* ]]; then
+  echo "Android did not persist the fully-qualified Jarvis accessibility component: $ACCESSIBILITY_SETTING" >&2
+  exit 1
+fi
 OVERLAY_APPOP="$(adb shell appops get com.openjarvis SYSTEM_ALERT_WINDOW | tr -d '\r')"
 printf '%s\n' "$ACCESSIBILITY_SETTING" > "$GITHUB_WORKSPACE/accessibility-setting.txt"
 printf '%s\n' "$OVERLAY_APPOP" > "$GITHUB_WORKSPACE/overlay-appop.txt"
