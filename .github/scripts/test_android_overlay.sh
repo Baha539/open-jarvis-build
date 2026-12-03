@@ -56,6 +56,10 @@ adb shell input tap "$CX" "$PILL_Y"
 sleep 3
 
 adb logcat -d -t 6000 > "$GITHUB_WORKSPACE/startup-logcat.txt"
+if ! grep -q 'AGENT_EXECUTE_COMMAND' "$GITHUB_WORKSPACE/startup-logcat.txt"; then
+  echo "Overlay command did not reach AgentCore" >&2
+  exit 1
+fi
 if ! grep -q 'COMMAND_SUBMITTED' "$GITHUB_WORKSPACE/startup-logcat.txt"; then
   grep -E 'JarvisOverlay|OverlayService|BadToken|Permission Denial' "$GITHUB_WORKSPACE/startup-logcat.txt" || true
   exit 1
