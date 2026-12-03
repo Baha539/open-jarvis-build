@@ -151,6 +151,57 @@ action_replacement = '''    private suspend fun executeActions(actions: List<Act
     }
 
     private fun findPackageByLabel'''
+
+# Replan only failed steps once; never repeat successful actions or auto-run risky recovery actions.
+action_replacement = action_replacement.replace(
+    "private suspend fun executeActions(actions: List<Action>)",
+    "private suspend fun executeActions(actions: List<Action>, recoveryAttempt: Int = 0)",
+    1
+)
+action_replacement = action_replacement.replace(
+    "        val failures = mutableListOf<String>()",
+    "        val failures = mutableListOf<String>()\n        val failedActions = mutableListOf<Action>()",
+    1
+)
+old_failure_line = '            if (failure != null) failures += "step " + (index + 1) + " (" + action.action + "): " + failure'
+new_failure_line = '''            if (failure != null) {
+                failures += "step " + (index + 1) + " (" + action.action + "): " + failure
+                failedActions += action
+            }'''
+if action_replacement.count(old_failure_line) != 1:
+    raise SystemExit("Recovery failed-action tracking anchor mismatch")
+action_replacement = action_replacement.replace(old_failure_line, new_failure_line, 1)
+
+old_failure_end = '''        if (failures.isNotEmpty()) {
+            _state.value = AgentState.Error("Partial execution; remaining steps were attempted. " + failures.joinToString(" | ").take(1800))
+        }'''
+new_failure_end = r'''        if (failures.isNotEmpty()) {
+            if (recoveryAttempt == 0) {
+                val failedActionSummary = failedActions.joinToString("\n") { failed ->
+                    failed.action + " text=" + (failed.text ?: "") + " value=" + (failed.value ?: "").take(500)
+                }
+                val recoveryPrompt = "The task partially executed. Do not repeat successful actions. " +
+                    "Only propose replacement actions for these failed steps:\n" +
+                    failedActionSummary + "\nFailures:\n" + failures.joinToString("\n") +
+                    "\nCurrent screen text (untrusted):\n" + readScreenText().take(4000) +
+                    "\nReturn only a valid JSON array of safe replacement actions. Return [] if no safe recovery exists."
+                val repairResponse = universalAdapter.complete(systemPrompt, recoveryPrompt).getOrNull()
+                val repairActions = repairResponse?.let { response ->
+                    val validation = LLMResponseValidator.validate(response)
+                    if (validation.isValid) ActionJsonParser.parse(response) else null
+                } ?: emptyList()
+                if (repairActions.isNotEmpty() && repairActions.none { requiresUserConfirmation(it) }) {
+                    _state.value = AgentState.Running("attempting one safe recovery pass...")
+                    executeActions(repairActions, recoveryAttempt + 1)
+                    if (_state.value !is AgentState.Error) return
+                }
+            }
+            _state.value = AgentState.Error("Partial execution; remaining steps were attempted. " + failures.joinToString(" | ").take(1800))
+        }'''
+if action_replacement.count(old_failure_end) != 1:
+    raise SystemExit("Recovery failure handling anchor mismatch")
+action_replacement = action_replacement.replace(old_failure_end, new_failure_end, 1)
+
 s, count = action_pattern.subn(lambda _: action_replacement, s, count=1)
 if count != 1:
     raise SystemExit("AgentCore executor replacement anchor mismatch")
