@@ -67,6 +67,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.IBinder
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
@@ -138,7 +139,11 @@ class OverlayService : Service() {
     }
 
     private fun attachOverlayWindow() {
-        if (!Settings.canDrawOverlays(this) || overlayRoot != null) return
+        if (overlayRoot != null) return
+        if (!Settings.canDrawOverlays(this)) {
+            Log.e("JarvisOverlay", "OVERLAY_PERMISSION_MISSING")
+            return
+        }
         val manager = getSystemService(WINDOW_SERVICE) as WindowManager
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -180,6 +185,7 @@ class OverlayService : Service() {
             setOnClickListener {
                 val command = input.text?.toString()?.trim().orEmpty()
                 if (command.isNotEmpty()) {
+                    Log.i("JarvisOverlay", "COMMAND_SUBMITTED")
                     executeCommand(command)
                     input.setText("")
                     try {
@@ -208,10 +214,12 @@ class OverlayService : Service() {
             manager.addView(root, params)
             windowManager = manager
             overlayRoot = root
+            Log.i("JarvisOverlay", "OVERLAY_ATTACHED_INPUT_READY")
             overlayPanel = panel
             commandInput = input
             statusText = status
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e("JarvisOverlay", "OVERLAY_ATTACH_FAILED", e)
             overlayRoot = null
         }
     }
@@ -469,6 +477,7 @@ assert "onApproval(true)" in ui and "onApproval(false)" in ui
 assert "agentCore.confirmPendingTask(true)" in svc and "agentCore.confirmPendingTask(false)" in svc
 assert "showConfirmation(state.message)" in svc and "manager.addView(root, params)" in svc
 assert "EditText(this)" in svc and "Run command" in svc
+assert "OVERLAY_ATTACHED_INPUT_READY" in svc and "COMMAND_SUBMITTED" in svc
 assert "voiceManager.initialize()" not in svc
 assert "onStartBridge = onStartOverlay" in dash or "Button(onClick = onStartOverlay" in dash
 assert "Auto-proceeds in" not in (ROOT/"agent/RiskyActionConfirmation.kt").read_text()
