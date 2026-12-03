@@ -931,7 +931,7 @@ method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
         if (action.action !in setOf(Action.TAP, Action.TYPE, Action.CLEAR_TYPE, Action.RUN_COMMAND)) return false
         val payload = listOfNotNull(action.text, action.value, action.label).joinToString(" ")
         val highImpact = Regex(
-            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"
+            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|купить|покупка|продать|продажа|обмен|перевести|перевод|вывести|отправить|оплатить|плат[её]ж|удалить|удаление|очистить|форматировать|перезагрузить|выключить|опубликовать|подтвердить|одобрить|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"
         )
         return highImpact.containsMatchIn(payload)
     }
@@ -1580,9 +1580,13 @@ else:
 # Include Russian destructive/financial terms in the confirmation classifier.
 old_impact = r'''            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"'''
 new_impact = r'''            "(?i)(buy|sell|swap|trade|transfer|withdraw|send|pay|delete|remove|format|reboot|shutdown|publish|post|submit|confirm|approve|купить|покупка|продать|продажа|обмен|перевести|перевод|вывести|отправить|оплатить|плат[её]ж|удалить|удаление|очистить|форматировать|перезагрузить|выключить|опубликовать|подтвердить|одобрить|rm -rf|mkfs|dd if=|drop database|delete from|git push --force|sudo)"'''
-if s.count(old_impact) != 1:
-    raise SystemExit("Confirmation classifier anchor mismatch: expected 1, found " + str(s.count(old_impact)))
-s = s.replace(old_impact, new_impact, 1)
+impact_anchor_count = s.count(old_impact)
+if impact_anchor_count == 1:
+    s = s.replace(old_impact, new_impact, 1)
+elif "купить|покупка" in s:
+    print("RUSSIAN HIGH-IMPACT TERMS ALREADY PRESENT")
+else:
+    raise SystemExit("Confirmation classifier anchor mismatch: expected original or updated classifier, found " + str(impact_anchor_count))
 p.write_text(s)
 
 # Keep private app data out of Android cloud/device-transfer backups.
