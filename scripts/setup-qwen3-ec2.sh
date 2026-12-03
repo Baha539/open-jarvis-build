@@ -5,7 +5,7 @@ STATUS_FILE=/tmp/jarvis-qwen3-setup.status
 MODEL_DIR=/opt/qwen3
 LLAMA_DIR=/opt/llama.cpp
 MODEL_FILE="$MODEL_DIR/Qwen3-0.6B-Q4_K_M.gguf"
-MODEL_URL="https://huggingface.co/tensorblock/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf"
+MODEL_URL="https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf"
 
 printf 'RUNNING\n' | sudo tee "$STATUS_FILE" >/dev/null
 trap 'printf "FAILED\n" | sudo tee "$STATUS_FILE" >/dev/null' ERR
