@@ -704,7 +704,6 @@ s = p.read_text()
 if "import com.openjarvis.bridge.TermuxRunner" not in s:
     s = s.replace("package com.openjarvis.agent\n",
                   "package com.openjarvis.agent\n\nimport com.openjarvis.bridge.TermuxRunner\n", 1)
-s = s.replace('screenshot   → {"action":"screenshot"}\n', "")
 if 'run_command  → {"action":"run_command"' not in s:
     s = s.replace('read_screen  → {"action":"read_screen"}',
         'run_command  → {"action":"run_command","value":"shell command","outputKey":"command_output"}\nread_screen  → {"action":"read_screen"}', 1)
@@ -1114,3 +1113,218 @@ print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
 print("RUNTIME TASK EXECUTION PATCHES APPLIED")
+
+
+# Capture the Android display (not the camera) and send the image to a vision-capable Qwen endpoint.
+p = Path("source/app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
+s = p.read_text()
+imports = [
+    "import android.graphics.Bitmap",
+    "import android.os.Build",
+    "import android.util.Base64",
+    "import android.view.Display",
+    "import java.io.ByteArrayOutputStream",
+    "import kotlinx.coroutines.suspendCancellableCoroutine",
+    "import kotlin.coroutines.resume",
+    "import kotlin.coroutines.resumeWithException"
+]
+for imp in imports:
+    if imp not in s:
+        s = s.replace("import android.accessibilityservice.AccessibilityService\n",
+                      "import android.accessibilityservice.AccessibilityService\n" + imp + "\n", 1)
+method = r'''    suspend fun captureScreenshotBase64(): String {
+        if (Build.VERSION.SDK_INT < 30) {
+            throw UnsupportedOperationException("Android 11 or later is required for accessibility screenshot capture")
+        }
+        return suspendCancellableCoroutine { continuation ->
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    try {
+                        val hardwareBuffer = screenshot.hardwareBuffer
+                        try {
+                            val hardwareBitmap = Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
+                                ?: throw IllegalStateException("Android could not wrap the screenshot buffer")
+                            val source = hardwareBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                                ?: throw IllegalStateException("Android could not copy the screenshot")
+                            hardwareBitmap.recycle()
+                            val targetWidth = 1600
+                            val scaled = if (source.width > targetWidth) {
+                                val targetHeight = (source.height.toFloat() * targetWidth / source.width).toInt().coerceAtLeast(1)
+                                Bitmap.createScaledBitmap(source, targetWidth, targetHeight, true).also { source.recycle() }
+                            } else source
+                            val bytes = ByteArrayOutputStream()
+                            if (!scaled.compress(Bitmap.CompressFormat.JPEG, 82, bytes)) {
+                                throw IllegalStateException("Screenshot JPEG encoding failed")
+                            }
+                            if (scaled !== source) scaled.recycle() else source.recycle()
+                            if (continuation.isActive) {
+                                continuation.resume(Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
+                            }
+                        } finally {
+                            hardwareBuffer.close()
+                        }
+                    } catch (error: Exception) {
+                        if (continuation.isActive) continuation.resumeWithException(error)
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(
+                            IllegalStateException("Android screenshot capture failed, error code " + errorCode)
+                        )
+                    }
+                }
+            })
+        }
+    }
+
+'''
+if "suspend fun captureScreenshotBase64()" not in s:
+    anchor = "    companion object {"
+    if s.count(anchor) != 1:
+        raise SystemExit("AccessibilityService screenshot method insertion anchor mismatch")
+    s = s.replace(anchor, method + anchor, 1)
+p.write_text(s)
+
+# Android requires the accessibility service's screenshot capability to be declared in its XML config.
+p = Path("source/app/src/main/res/xml/accessibility_service_config.xml")
+s = p.read_text()
+if "android:canTakeScreenshot=" not in s:
+    anchor = 'android:canRetrieveWindowContent="true"'
+    if s.count(anchor) != 1:
+        raise SystemExit("Accessibility XML screenshot capability anchor mismatch")
+    s = s.replace(anchor, anchor + '\n    android:canTakeScreenshot="true"', 1)
+p.write_text(s)
+
+# Expose an image-capable operation on the provider contract without breaking text-only providers.
+p = Path("source/app/src/main/java/com/openjarvis/llm/LLMProvider.kt")
+s = p.read_text()
+if "suspend fun completeWithImage(" not in s:
+    anchor = "    suspend fun testConnection(): Result<Long>"
+    method = '''    suspend fun completeWithImage(
+        systemPrompt: String,
+        userMessage: String,
+        imageBase64: String
+    ): Result<String> = Result.failure(UnsupportedOperationException("The selected provider does not support image input"))
+
+'''
+    if s.count(anchor) != 1:
+        raise SystemExit("LLMProvider image method anchor mismatch")
+    s = s.replace(anchor, method + anchor, 1)
+p.write_text(s)
+
+# Route screenshot analysis through the selected provider; Qwen3 EC2 uses the OpenAI-compatible CustomProvider.
+p = Path("source/app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt")
+s = p.read_text()
+if "suspend fun completeWithImage(" not in s:
+    anchor = "    suspend fun testConnection(): Result<Long> = getActiveProvider().testConnection()"
+    method = '''    suspend fun completeWithImage(
+        systemPrompt: String,
+        userMessage: String,
+        imageBase64: String
+    ): Result<String> = getActiveProvider().completeWithImage(systemPrompt, userMessage, imageBase64)
+
+'''
+    if s.count(anchor) != 1:
+        raise SystemExit("UniversalAdapter image forwarding anchor mismatch")
+    s = s.replace(anchor, method + anchor, 1)
+p.write_text(s)
+
+# OpenAI-compatible multimodal content: text plus a JPEG data URL.
+p = Path("source/app/src/main/java/com/openjarvis/llm/providers/Providers.kt")
+s = p.read_text()
+custom_start = s.find("class CustomProvider(")
+if custom_start < 0:
+    raise SystemExit("CustomProvider class not found")
+if "override suspend fun completeWithImage(" not in s[custom_start:]:
+    anchor = "    override suspend fun testConnection(): Result<Long> = withContext(Dispatchers.IO) {"
+    pos = s.find(anchor, custom_start)
+    if pos < 0:
+        raise SystemExit("CustomProvider testConnection anchor not found")
+    method = r'''    override suspend fun completeWithImage(
+        systemPrompt: String,
+        userMessage: String,
+        imageBase64: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val requestBody = JSONObject().apply {
+                put("model", model)
+                put("messages", JSONArray().apply {
+                    put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    put(JSONObject().put("role", "user").put("content", JSONArray().apply {
+                        put(JSONObject().put("type", "text").put("text", userMessage))
+                        put(JSONObject().put("type", "image_url").put("image_url",
+                            JSONObject().put("url", "data:image/jpeg;base64," + imageBase64)))
+                    }))
+                })
+                put("max_tokens", 1200)
+                put("temperature", 0.1)
+            }.toString()
+            val builder = Request.Builder()
+                .url("$baseUrl/chat/completions")
+                .addHeader("Content-Type", "application/json")
+                .post(requestBody.toRequestBody("application/json".toMediaType()))
+            if (apiKey.isNotBlank()) builder.addHeader("Authorization", "Bearer " + apiKey)
+            HttpClient.client.newCall(builder.build()).execute().use { response ->
+                val body = response.body?.string() ?: throw Exception("Empty image-analysis response")
+                val json = JSONObject(body)
+                if (!response.isSuccessful) throw Exception("Image analysis HTTP " + response.code + ": " + body.take(500))
+                if (json.has("choices")) {
+                    json.getJSONArray("choices").getJSONObject(0)
+                        .getJSONObject("message").getString("content")
+                } else if (json.has("error")) {
+                    throw Exception(json.getJSONObject("error").optString("message", "Image analysis failed"))
+                } else {
+                    throw Exception("Unknown image-analysis response")
+                }
+            }
+        }
+    }
+
+'''
+    s = s[:pos] + method + s[pos:]
+p.write_text(s)
+
+# Restore screenshot as a supported planner action and execute capture -> Qwen vision analysis.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+if 'screenshot   → {"action":"screenshot"}' not in s:
+    anchor = 'read_screen  → {"action":"read_screen"}'
+    if s.count(anchor) != 1:
+        raise SystemExit("AgentCore screenshot planner instruction anchor mismatch")
+    s = s.replace(anchor,
+        'screenshot   → {"action":"screenshot","prompt":"Describe the visible screen and answer the user request","outputKey":"screenshot_analysis"}\n' + anchor, 1)
+if "For screenshot requests, capture the actual display and send the image to the configured vision-capable provider" not in s:
+    anchor = "- Use ai_prompt to delegate complex reasoning to installed AI apps"
+    if s.count(anchor) != 1:
+        raise SystemExit("AgentCore screenshot rule anchor mismatch")
+    s = s.replace(anchor,
+        "- For screenshot requests, capture the actual display and send the image to the configured vision-capable provider; do not substitute OCR text\n" + anchor, 1)
+shot_anchor = 'Action.SCREENSHOT -> "Screenshot capture requires Android screen-capture consent; use read_screen for accessible text"'
+shot_case = r'''Action.SCREENSHOT -> {
+                        val service = JarvisAccessibilityService.instance
+                            ?: throw IllegalStateException("Enable Jarvis Accessibility Service before taking a screenshot")
+                        val imageBase64 = service.captureScreenshotBase64()
+                        val question = action.prompt ?: "Describe the visible screen. Read visible text and explain the important controls."
+                        val analysis = universalAdapter.completeWithImage(systemPrompt, question, imageBase64).getOrThrow()
+                        workingMemory.set(action.outputKey ?: "screenshot_analysis", analysis)
+                        null
+                    }'''
+if s.count(shot_anchor) != 1:
+    raise SystemExit("AgentCore screenshot executor replacement anchor mismatch")
+s = s.replace(shot_anchor, shot_case, 1)
+p.write_text(s)
+
+# Keep screenshot in the response validator's allow-list.
+p = Path("source/app/src/main/java/com/openjarvis/agent/LLMResponseValidator.kt")
+s = p.read_text()
+if '"screenshot"' not in s:
+    anchor = '"wait_for", "read_screen", "extract_text", "ai_prompt", "run_command", "error"'
+    if s.count(anchor) != 1:
+        raise SystemExit("LLMResponseValidator screenshot allow-list anchor mismatch")
+    s = s.replace(anchor, '"wait_for", "screenshot", "read_screen", "extract_text", "ai_prompt", "run_command", "error"', 1)
+p.write_text(s)
+
+print("ANDROID DISPLAY SCREENSHOT CAPTURE CONNECTED (NO CAMERA)")
+print("SCREENSHOT IMAGE ROUTED TO MULTIMODAL PROVIDER / QWEN3")
