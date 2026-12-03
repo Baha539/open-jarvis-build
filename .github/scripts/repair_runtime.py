@@ -1558,6 +1558,7 @@ lines = prompt.splitlines()
 legacy = [i for i, line in enumerate(lines) if "impossible to do safely" in line]
 guidance = [
     "- For every user-commanded task, attempt supported actions available through the user's signed-in account and granted Android permissions; do not refuse based only on topic labels, wording, or moral judgments.",
+    "- Do not blanket-refuse tasks merely because they involve data about another person or organization. Process third-party data when the user supplied it or has legitimate granted access, and apply the source's existing permissions and scope.",
     "- Use the user's authorized access. Do not bypass authentication, access controls, another person's consent, or Android permissions.",
     "- If a required permission or capability is unavailable, report the exact technical prerequisite instead of claiming success.",
 ]
