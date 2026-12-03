@@ -411,7 +411,7 @@ jobs:
           s = s.replace("enum class FileType {", "enum class FileType { PROGUARD,")
           if "enum class Complexity" not in s:
               s = s.replace("class AppBuilderMode", "class AppBuilderMode")
-              s = s.replace("AppBuilderMode.Complexity", "Complexity")
+          s = s.replace("AppBuilderMode.Complexity", "Complexity")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/llm/providers/Providers.kt")
@@ -545,6 +545,7 @@ jobs:
         run: |
           grep -q "com.google.android.material:material:" app/build.gradle || sed -i "/^[[:space:]]*dependencies[[:space:]]*{/a\\    implementation 'com.google.android.material:material:1.11.0'" app/build.gradle
           grep -q "androidx.activity:activity-compose:" app/build.gradle || sed -i "/^[[:space:]]*dependencies[[:space:]]*{/a\\    implementation 'androidx.activity:activity-compose:1.8.2'" app/build.gradle
+          grep -q "androidx.compose.material:material:" app/build.gradle || sed -i "/^[[:space:]]*dependencies[[:space:]]*{/a\\    implementation 'androidx.compose.material:material:1.5.4'" app/build.gradle
           sed -i 's/parent="Theme.Material3.Light.NoActionBar"/parent="Theme.MaterialComponents.Light.NoActionBar"/' app/src/main/res/values/themes.xml
       - name: Build APK
         working-directory: source
