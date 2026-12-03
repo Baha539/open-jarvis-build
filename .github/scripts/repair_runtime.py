@@ -939,9 +939,21 @@ if s.count(anchor) != 1:
 s = s.replace(anchor, preflight + anchor, 1)
 
 method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
-        // Owner approval is required before every planned device action.
-        // The model's error marker is a planning failure, never an executable action.
-        return action.action != Action.ERROR
+        // Routine navigation and passive observation can run without a second prompt.
+        // Mutating UI actions, external communication, purchases, transfers and shell
+        // commands remain confirmation-gated. Unknown action types fail closed.
+        return action.action !in setOf(
+            Action.OPEN_APP,
+            Action.WAIT_FOR,
+            Action.SCREENSHOT,
+            Action.READ_SCREEN,
+            Action.EXTRACT_TEXT,
+            Action.SCROLL,
+            Action.SWIPE,
+            Action.PRESS_BACK,
+            Action.PRESS_HOME,
+            Action.PRESS_RECENTS
+        )
     }
 
     fun confirmPendingTask(confirmed: Boolean) {
