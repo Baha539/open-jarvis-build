@@ -997,7 +997,7 @@ jobs:
             adb shell settings put secure enabled_accessibility_services com.openjarvis/com.openjarvis.accessibility.JarvisAccessibilityService
             adb shell settings put secure accessibility_enabled 1
             adb shell am force-stop com.openjarvis
-            adb shell am start -n com.openjarvis/.MainActivity
+            adb shell am start -n com.openjarvis/.ui.MainActivity
             sleep 3
             adb shell am start-foreground-service -n com.openjarvis/.ui.OverlayService
             sleep 8
