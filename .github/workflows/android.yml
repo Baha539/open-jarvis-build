@@ -705,7 +705,7 @@ jobs:
           # Improve task interpretation: avoid blanket refusals while preserving real safeguards.
           p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
           s = p.read_text()
-          marker = "RULES:\\n- Always start complex tasks with open_app"
+          marker = "RULES:"
           guidance = """TASK COMPLETION POLICY:
           - Do not refuse a request merely because it mentions a sensitive, controversial, regulated, or potentially illegal topic.
           - First identify the user's concrete goal and the exact action requested. Distinguish education, research, prevention, analysis, fiction, and lawful assistance from direct harmful execution.
