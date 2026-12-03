@@ -1274,6 +1274,163 @@ jobs:
               else Pair(requestId, cmd)''')
           p.write_text(s)
 
+          # Wire the dashboard to the agent and connect speech recognition to task execution.
+          p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
+          s = p.read_text()
+          if "import com.openjarvis.agent.AgentState" not in s:
+              s = s.replace("import com.openjarvis.graphify.GraphifyRepository", "import com.openjarvis.agent.AgentState\nimport com.openjarvis.graphify.GraphifyRepository")
+          old_sig = '''    onStartOverlay: () -> Unit,
+              onOpenSettings: () -> Unit,
+              graphifyRepo: GraphifyRepository,
+              modifier: Modifier = Modifier'''
+          new_sig = '''    onStartOverlay: () -> Unit,
+              onOpenSettings: () -> Unit,
+              onExecuteCommand: (String) -> Unit,
+              onStartVoice: () -> Unit,
+              agentState: AgentState,
+              graphifyRepo: GraphifyRepository,
+              modifier: Modifier = Modifier'''
+          if s.count(old_sig) != 1:
+              raise SystemExit("DashboardScreen parameter anchor mismatch")
+          s = s.replace(old_sig, new_sig, 1)
+          old_call = "            HeroSection(isSystemActive = isSystemActive)\n"
+          new_call = old_call + '''            Spacer(modifier = Modifier.height(18.dp))
+                      TaskComposer(
+                          agentState = agentState,
+                          onExecuteCommand = onExecuteCommand,
+                          onStartVoice = onStartVoice,
+                          onStartBridge = onStartOverlay
+                      )
+          '''
+          if s.count(old_call) != 1:
+              raise SystemExit("DashboardScreen hero anchor mismatch")
+          s = s.replace(old_call, new_call, 1)
+          composer = '''@Composable
+          private fun TaskComposer(
+              agentState: AgentState,
+              onExecuteCommand: (String) -> Unit,
+              onStartVoice: () -> Unit,
+              onStartBridge: () -> Unit
+          ) {
+              var command by remember { mutableStateOf("") }
+              val status = when (agentState) {
+                  is AgentState.Idle -> "Ready"
+                  is AgentState.Running -> agentState.step
+                  is AgentState.Done -> agentState.result
+                  is AgentState.Error -> agentState.message
+              }
+              Surface(
+                  modifier = Modifier.fillMaxWidth(),
+                  shape = RoundedCornerShape(18.dp),
+                  color = VoidColor.Void900,
+                  border = androidx.compose.foundation.BorderStroke(1.dp, VoidColor.BorderGlow)
+              ) {
+                  Column(modifier = Modifier.padding(14.dp)) {
+                      Text("TELL JARVIS", color = VoidColor.Violet, fontSize = 10.sp, letterSpacing = 2.sp)
+                      Spacer(modifier = Modifier.height(8.dp))
+                      OutlinedTextField(
+                          value = command,
+                          onValueChange = { command = it },
+                          modifier = Modifier.fillMaxWidth(),
+                          placeholder = { Text("Open an app, research, or run a task…") },
+                          minLines = 2,
+                          maxLines = 4
+                      )
+                      Spacer(modifier = Modifier.height(10.dp))
+                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                          Button(onClick = onStartVoice, modifier = Modifier.weight(1f)) { Text("Speak") }
+                          Button(
+                              onClick = {
+                                  val value = command.trim()
+                                  if (value.isNotEmpty()) {
+                                      onExecuteCommand(value)
+                                      command = ""
+                                  }
+                              },
+                              enabled = command.isNotBlank() && agentState !is AgentState.Running,
+                              modifier = Modifier.weight(1f)
+                          ) { Text("Run task") }
+                      }
+                      Spacer(modifier = Modifier.height(8.dp))
+                      OutlinedButton(onClick = onStartBridge, modifier = Modifier.fillMaxWidth()) {
+                          Text("Start Jarvis / Termux bridge")
+                      }
+                      Text(status, color = VoidColor.TextSecondary, fontSize = 11.sp)
+                  }
+              }
+          }
+
+          '''
+          if "private fun TaskComposer(" not in s:
+              s = s.replace("@Composable\n          private fun OrbBackground()", composer + "@Composable\n          private fun OrbBackground()", 1)
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+          s = p.read_text()
+          imports = [
+              "import android.Manifest",
+              "import android.content.pm.PackageManager",
+              "import androidx.activity.result.contract.ActivityResultContracts",
+              "import com.openjarvis.voice.VoiceManager",
+              "import com.openjarvis.voice.VoiceManager.VoiceState"
+          ]
+          for imp in imports:
+              if imp not in s:
+                  s = s.replace("import android.content.ComponentName\n", "import android.content.ComponentName\n" + imp + "\n", 1)
+          if "private lateinit var voiceManager: VoiceManager" not in s:
+              s = s.replace("    private lateinit var agentCore: AgentCore", "    private lateinit var agentCore: AgentCore\n    private lateinit var voiceManager: VoiceManager", 1)
+          launcher = '''    private val audioPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+              if (granted) beginVoiceListening()
+              else Toast.makeText(this, "Microphone permission is required for voice commands", Toast.LENGTH_LONG).show()
+          }
+
+          '''
+          if "audioPermissionLauncher" not in s:
+              s = s.replace("    override fun onCreate(savedInstanceState: Bundle?) {", launcher + "    override fun onCreate(savedInstanceState: Bundle?) {", 1)
+          s = s.replace("        agentCore = AgentCore(this)", "        agentCore = AgentCore(this)\n        voiceManager = VoiceManager(this)", 1)
+          s = s.replace("                val agentState by agentCore.state.collectAsState()", '''                val agentState by agentCore.state.collectAsState()
+                          val voiceState by voiceManager.state.collectAsState()
+                          LaunchedEffect(voiceState) {
+                              if (voiceState is VoiceState.Result) {
+                                  val spokenCommand = (voiceState as VoiceState.Result).text
+                                  if (spokenCommand.isNotBlank()) agentCore.executeTask(spokenCommand)
+                                  voiceManager.resetState()
+                              }
+                          }''', 1)
+          s = s.replace("                if (!accessibilityEnabled || !overlayEnabled) {", "                if (!accessibilityEnabled) {", 1)
+          s = s.replace('''                        onStartOverlay = { startOverlayService() },
+                                      onOpenSettings = { openSettings() },
+                                      graphifyRepo = graphifyRepo,''', '''                        onStartOverlay = { startOverlayService() },
+                                      onOpenSettings = { openSettings() },
+                                      onExecuteCommand = { agentCore.executeTask(it) },
+                                      onStartVoice = { requestVoicePermission() },
+                                      agentState = agentState,
+                                      graphifyRepo = graphifyRepo,''', 1)
+          s = s.replace("    private fun startOverlayService() {\n        startService(Intent(this, OverlayService::class.java))\n        Toast.makeText(this, \"Jarvis is active\", Toast.LENGTH_SHORT).show()\n    }", '''    private fun requestVoicePermission() {
+              if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                  beginVoiceListening()
+              } else {
+                  audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+              }
+          }
+
+          private fun beginVoiceListening() {
+              voiceManager.setVoiceEnabled(true)
+              voiceManager.startListening()
+          }
+
+          private fun startOverlayService() {
+              OverlayService.start(this)
+              Toast.makeText(this, "Jarvis / Termux bridge is active", Toast.LENGTH_SHORT).show()
+          }
+
+          override fun onDestroy() {
+              if (::voiceManager.isInitialized) voiceManager.release()
+              super.onDestroy()
+          }''', 1)
+          p.write_text(s)
+
+          print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
           print("RUNTIME TASK EXECUTION PATCHES APPLIED")
           PY
 
