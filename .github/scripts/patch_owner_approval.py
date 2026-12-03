@@ -355,7 +355,9 @@ p.write_text(s)
 
 p,s=read("agent/RiskyActionConfirmation.kt")
 s=s.replace('    private val autoProceedSeconds = 8\n','')
-s=s.replace("Auto-proceeds in ", "No action runs until you explicitly choose Allow once; previous timer text: ")
+s=re.sub(r'(?m)^\s*private val autoProceedSeconds = \d+\s*\n', "", s)
+s=re.sub(r'"[^"\n]*autoProceedSeconds[^"\n]*"', '"No action runs until you explicitly choose Allow once"', s)
+s=s.replace("Auto-proceeds in ", "No action runs until you explicitly choose Allow once")
 p.write_text(s)
 
 
@@ -368,12 +370,17 @@ for imp in ["import android.os.Process\n","import java.net.ServerSocket\n","impo
 s=s.replace("private var serverSocket: ServerSocket? = null","private var serverSocket: LocalServerSocket? = null")
 s=re.sub(r'(?ms)^    private val socketFile: java\.io\.File\n        get\(\) = .*?\n\n','',s,count=1)
 s=re.sub(r'(?ms)^        val sockFile = socketFile\n        if \(sockFile\.exists\(\)\) \{\n            sockFile\.delete\(\)\n        \}\n','',s,count=1)
-s=s.replace('private val allowedUids = setOf(\n        context.applicationInfo.uid,\n        2000,\n        "com.termux".hashCode()\n    )',
-'''private val allowedUids = buildSet {
+allowed_field = '''    private val allowedUids = buildSet {
         add(context.applicationInfo.uid)
         add(2000)
         try { add(context.packageManager.getApplicationInfo("com.termux", 0).uid) } catch (_: Exception) { }
-    }''')
+    }
+'''
+field_match = re.search(r'(?ms)^    private val allowedUids = .*?^    \)\n', s, count=1)
+if field_match:
+    s = s[:field_match.start()] + allowed_field + s[field_match.end():]
+else:
+    s = s.replace("    private fun isAuthorized", allowed_field + "    private fun isAuthorized", 1)
 s=re.sub(r'(?ms)^    private fun isAuthorized\(\): Boolean \{.*?^    \}\n', '''    private fun isAuthorized(client: LocalSocket): Boolean {
         return try { client.peerCredentials.uid in allowedUids } catch (_: Exception) { false }
     }
@@ -462,8 +469,9 @@ assert "return true" in agent[agent.index("private fun requiresUserConfirmation"
 assert "pendingConfirmationActions = actions" in agent
 assert "fun confirmPendingTask(confirmed: Boolean)" in agent
 assert "onApproval(true)" in ui and "onApproval(false)" in ui
-assert "onApproval = { agentCore.confirmPendingTask(it) }" in svc
-assert "FloatingOverlayWidget(" in svc and "manager.addView(view, params)" in svc
+assert "agentCore.confirmPendingTask(true)" in svc and "agentCore.confirmPendingTask(false)" in svc
+assert "showConfirmation(message)" in svc and "manager.addView(root, params)" in svc
+assert "EditText(this)" in svc and "Run command" in svc
 assert "onStartBridge = onStartOverlay" in dash or "Button(onClick = onStartOverlay" in dash
 assert "Auto-proceeds in" not in (ROOT/"agent/RiskyActionConfirmation.kt").read_text()
 bridge=(ROOT/"bridge/SocketServer.kt").read_text()
