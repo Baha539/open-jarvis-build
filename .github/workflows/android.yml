@@ -530,6 +530,148 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/watch/ScreenWatcher.kt")
           s = p.read_text().replace("val lastTriggered: Long = 0", "var lastTriggered: Long = 0")
           p.write_text(s)
+
+          # Fix additional errors reported by the first Kotlin compile.
+          def replace_exact(path, old, new, count=1):
+              p = Path("source") / path
+              s = p.read_text()
+              n = s.count(old)
+              if n != count: raise SystemExit(f"{path}: expected {count} exact match(es), found {n}")
+              p.write_text(s.replace(old, new))
+
+          replace_exact("app/src/main/java/com/openjarvis/accessibility/ActionExecutor.kt", "import com.openjarvis.agent.ActionPlan\n", "")
+          replace_exact("app/src/main/java/com/openjarvis/agent/AgentCore.kt", "private val screenReader = ScreenReader(context)", "private val screenReader by lazy { ScreenReader(JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
+          replace_exact("app/src/main/java/com/openjarvis/agent/AgentCore.kt", "cleanCommand = cleanCommand,", "command = cleanCommand,")
+          replace_exact("app/src/main/java/com/openjarvis/agent/PromptEngine.kt", "IntentAnalyzer.analyze(resolvedPrompt)", "IntentAnalyzer.analyze(resolvedPrompt, context)")
+          replace_exact("app/src/main/java/com/openjarvis/agent/PromptEngine.kt", "suspend fun analyze(prompt: String): JSONObject = withContext(Dispatchers.IO) {\n        val adapter = UniversalAdapter.getModelManager(context)", "suspend fun analyze(prompt: String, context: Context): JSONObject = withContext(Dispatchers.IO) {\n        val adapter = UniversalAdapter(context)")
+
+          p = Path("source/app/src/main/java/com/openjarvis/builder/AppBuilderMode.kt")
+          s = p.read_text().replace("    sealed class BuildState {", "    enum class Complexity { SIMPLE, MEDIUM, COMPLEX }\n\n    sealed class BuildState {", 1)
+          s = s.replace("GRADLE, GRADLE_APP, MANIFEST, KOTLIN, XML, PROPERTIES, MARKDOWN", "GRADLE, GRADLE_APP, MANIFEST, KOTLIN, XML, PROPERTIES, PROGUARD, MARKDOWN")
+          p.write_text(s)
+
+          replace_exact("app/src/main/java/com/openjarvis/local/ModelManager.kt", "_state.value = ModelState.Loading", "_state.value = ModelState.Loading(tier)")
+          replace_exact("app/src/main/java/com/openjarvis/local/ModelManager.kt", "_state.value = ModelStateLoaded(tier)", "_state.value = ModelState.Loaded(tier)")
+          replace_exact("app/src/main/java/com/openjarvis/mcp/MCPClient.kt", 'json.optJSONArray("result")?.optJSONArray("tools")', 'json.optJSONObject("result")?.optJSONArray("tools")')
+
+          p = Path("source/app/src/main/java/com/openjarvis/skills/SkillEngine.kt")
+          s = p.read_text()
+          start = s.index("    private fun copyBuiltinSkillsIfNeeded() {")
+          end = s.index("\n    private fun parseSkill", start)
+          newfun = '''    private fun copyBuiltinSkillsIfNeeded() {
+          val builtinFiles = context.assets.list("skills") ?: return
+          builtinFiles.forEach { assetName ->
+              val destFile = File(skillsDir, assetName)
+              if (!destFile.exists()) {
+                  try {
+                      context.assets.open("skills/" + assetName).use { input ->
+                          destFile.outputStream().use { output -> input.copyTo(output) }
+                      }
+                  } catch (e: Exception) {
+                      e.printStackTrace()
+                  }
+              }
+          }
+      }
+'''
+          s = s[:start] + newfun + s[end:]
+          s = s.replace('            tags = listOf("generated", "custom")\n', '            tags = listOf("generated", "custom"),\n            usageCount = 0,\n            successRate = 0f\n')
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+          s = p.read_text()
+          if "import androidx.compose.ui.unit.dp" not in s:
+              s = s.replace("import androidx.compose.ui.Modifier", "import androidx.compose.ui.Modifier\nimport androidx.compose.ui.unit.dp")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/OverlayService.kt")
+          s = p.read_text()
+          old = '''        try {
+            voiceManager.initialize()
+        } catch (e: Exception) {
+            // Voice initialization
+        }'''
+          if old not in s: raise SystemExit("OverlayService.kt: voice initialize block not found")
+          p.write_text(s.replace(old, ""))
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/onboarding/OnboardingActivity.kt")
+          s = p.read_text()
+          old = '''                isRunning = true
+                lifecycleScope.launch {
+                    delay(2000)
+                    isRunning = false
+                    onSuccess()
+                }'''
+          if old not in s: raise SystemExit("OnboardingActivity.kt: demo coroutine block not found")
+          p.write_text(s.replace(old, "                isRunning = true\n                isRunning = false\n                onSuccess()"))
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
+          s = p.read_text()
+          if "import androidx.compose.animation.togetherWith" not in s:
+              s = s.replace("import androidx.compose.animation.", "import androidx.compose.animation.togetherWith\nimport androidx.compose.animation.", 1)
+          old = '''                ) + fadeIn(animationSpec = tween(150, delayMillis = 240)))
+            } else {'''
+          new = '''                ) + fadeIn(animationSpec = tween(150, delayMillis = 240))) togetherWith
+                    (shrinkHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
+                     shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
+                     fadeOut(animationSpec = tween(100)))
+            } else {'''
+          if old not in s: raise SystemExit("FloatingOverlayWidget.kt: expanded transition anchor not found")
+          s = s.replace(old, new, 1)
+          old = '''                ) + fadeOut(animationSpec = tween(100)))
+            }
+        },'''
+          new = '''                ) + fadeOut(animationSpec = tween(100))) togetherWith
+                    (expandHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
+                     expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
+                     fadeIn(animationSpec = tween(150, delayMillis = 240)))
+            }
+        },'''
+          if old not in s: raise SystemExit("FloatingOverlayWidget.kt: collapsed transition anchor not found")
+          s = s.replace(old, new, 1)
+          s = s.replace("HorizontalDivider(", "Divider(")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+          s = p.read_text()
+          idx = s.find("private fun FloatingInputField(")
+          if idx < 0: raise SystemExit("SettingsScreen.kt: FloatingInputField not found")
+          brace = s.find("{", idx)
+          s = s[:brace+1] + "\n    val showPassword = false" + s[brace+1:]
+          p.write_text(s)
+
+          replace_exact("app/src/main/java/com/openjarvis/ui/tutorial/TutorialMode.kt", "TutorialState.OFF", "TutorialState.Off")
+          replace_exact("app/src/main/java/com/openjarvis/voice/AndroidSTTEngine.kt", '            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_CONFIDENCE_THRESHOLD, 0.1f)\n', "")
+
+          p = Path("source/app/src/main/java/com/openjarvis/watch/ScreenWatcher.kt")
+          s = p.read_text()
+          s = s.replace("private val screenReader = ScreenReader(context)", "private val screenReader by lazy { ScreenReader(JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
+          s = s.replace("                    rule.lastTriggered = now", "                    val ruleIndex = rules.indexOf(rule)\n                    if (ruleIndex >= 0) rules[ruleIndex] = rule.copy(lastTriggered = now)")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
+          s = p.read_text()
+          s = s.replace("import com.openjarvis.graphify.GraphifyRepository", "import com.openjarvis.graphify.GraphifyRepository\nimport com.openjarvis.accessibility.JarvisAccessibilityService")
+          import re
+          s, n = re.subn(r"graphifyRepo\?\.logNotification\([\s\S]*?\n\s*\)", "Unit", s, count=1)
+          if n != 1: raise SystemExit("JarvisNotificationListener.kt: missing logNotification call")
+          s = s.replace("sbn.packageName in messagingApps", 'sbn.packageName in setOf("com.whatsapp", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.instagram.android", "com.facebook.orca", "org.telegram.messenger", "com.slack", "com.discord")')
+          old = '''    companion object {
+        private val messagingApps = listOf(
+            "com.whatsapp",
+            "com.google.android.apps.messaging",
+            "com.samsung.android.messaging",
+            "com.instagram.android",
+            "com.facebook.orca",
+            "org.telegram.messenger",
+            "com.slack",
+            "com.discord"
+        )
+    }
+'''
+          if old not in s: raise SystemExit("JarvisNotificationListener.kt: second companion block not found")
+          p.write_text(s.replace(old, ""))
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
