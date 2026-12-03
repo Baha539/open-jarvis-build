@@ -1386,3 +1386,32 @@ p.write_text(s)
 print("VOICE YES/NO CONFIRMATION ROUTING CONNECTED")
 print("FOREGROUND HANDS-FREE LISTENING RE-ARMED")
 print("ORDINARY COORDINATE TAPS NO LONGER REQUIRE CONFIRMATION")
+
+
+# Re-arm foreground voice recognition after silence/no-match errors, but never loop on missing permission.
+p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+s = p.read_text()
+old_tail = '''                        if (voiceManager.isVoiceEnabled()) {
+                            kotlinx.coroutines.delay(900)
+                            voiceManager.startListening()
+                        }
+                    }
+                }'''
+new_tail = '''                        if (voiceManager.isVoiceEnabled()) {
+                            kotlinx.coroutines.delay(900)
+                            voiceManager.startListening()
+                        }
+                    } else if (voiceState is VoiceState.Error) {
+                        val voiceError = (voiceState as VoiceState.Error).message
+                        voiceManager.resetState()
+                        if (voiceManager.isVoiceEnabled() && !voiceError.contains("permission", ignoreCase = true)) {
+                            kotlinx.coroutines.delay(1200)
+                            voiceManager.startListening()
+                        }
+                    }
+                }'''
+if s.count(old_tail) != 1:
+    raise SystemExit("Voice retry tail anchor mismatch")
+s = s.replace(old_tail, new_tail, 1)
+p.write_text(s)
+print("FOREGROUND VOICE LISTENING RECOVERS AFTER SILENCE / NO-MATCH")
