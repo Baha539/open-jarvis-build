@@ -512,13 +512,17 @@ service_block = """        <service
                 android:resource="@xml/accessibility_service_config" />
         </service>"""
 # Replace any existing declaration as a complete XML block; otherwise insert it.
-pattern = re.compile(r'(?s)        <service\\s+android:name="(?:\\.accessibility\\.JarvisAccessibilityService|com\\.openjarvis\\.accessibility\\.JarvisAccessibilityService)".*?</service>')
+pattern = re.compile(
+    r'(?s)        <service\b(?=[^>]*android:name="(?:\.accessibility\.JarvisAccessibilityService|com\.openjarvis\.accessibility\.JarvisAccessibilityService)")(?:(?!</service>).)*</service>'
+)
 ms, service_count = pattern.subn(service_block, ms)
 if service_count == 0:
-    insert_before = '        <service\\n            android:name=".ui.OverlayService"'
-    if ms.count(insert_before) != 1:
-        raise SystemExit("cannot locate OverlayService insertion point for Accessibility declaration")
-    ms = ms.replace(insert_before, service_block + "\\n\\n" + insert_before, 1)
+    # The upstream manifest may use a different indentation or place attributes
+    # on separate lines. Insert immediately before the application closing tag.
+    app_end = "    </application>"
+    if ms.count(app_end) != 1:
+        raise SystemExit("manifest application closing anchor mismatch")
+    ms = ms.replace(app_end, service_block + "\n\n" + app_end, 1)
 if ms.count('android:name="com.openjarvis.accessibility.JarvisAccessibilityService"') != 1:
     raise SystemExit("final manifest must contain exactly one fully-qualified Jarvis Accessibility service")
 if 'android.permission.BIND_ACCESSIBILITY_SERVICE' not in ms[ms.index(service_block):ms.index(service_block)+len(service_block)]:
