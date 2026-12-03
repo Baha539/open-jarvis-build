@@ -56,14 +56,18 @@ action_replacement = '''    private suspend fun executeActions(actions: List<Act
                 when (action.action) {
                     Action.OPEN_APP -> {
                         val packageName = action.packageName ?: action.label?.let { findPackageByLabel(it) }
+                        val launchIntent = packageName?.let { context.packageManager.getLaunchIntentForPackage(it) }
                         when {
-                            service == null -> "Accessibility service is not enabled"
                             packageName.isNullOrBlank() -> "App not found: " + (action.label ?: "unknown")
-                            service.openAppByPackage(packageName) -> {
+                            launchIntent == null -> "App has no launch activity: " + packageName
+                            else -> try {
+                                launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(launchIntent)
                                 graphifyRepo.logAppOpened(packageName, action.label ?: packageName)
                                 null
+                            } catch (e: Exception) {
+                                "Could not launch " + packageName + ": " + (e.message ?: e.javaClass.simpleName)
                             }
-                            else -> "App could not be launched: " + packageName
                         }
                     }
                     Action.TAP -> {
@@ -88,9 +92,14 @@ action_replacement = '''    private suspend fun executeActions(actions: List<Act
                     }
                     Action.TYPE, Action.CLEAR_TYPE -> {
                         val value = workingMemory.interpolate(action.value ?: "")
-                        if (service == null) "Accessibility service is not enabled"
-                        else if (value.isEmpty()) "Text value is empty"
-                        else if (service.typeText(value)) null else "Could not type into the focused field"
+                        when {
+                            service == null -> "Accessibility service is not enabled"
+                            action.action == Action.CLEAR_TYPE && !service.typeText("") -> "Could not clear the focused field"
+                            value.isEmpty() && action.action == Action.CLEAR_TYPE -> null
+                            value.isEmpty() -> "Text value is empty"
+                            service.typeText(value) -> null
+                            else -> "Could not type into the focused field"
+                        }
                     }
                     Action.SWIPE, Action.SCROLL -> {
                         if (service == null) "Accessibility service is not enabled"
@@ -105,7 +114,8 @@ action_replacement = '''    private suspend fun executeActions(actions: List<Act
                     Action.PRESS_RECENTS -> if (service?.pressRecents() == true) null else "Recents action failed"
                     Action.WAIT_FOR -> {
                         val target = action.text
-                        if (target.isNullOrBlank()) "wait_for has no target text" else {
+                        if (service == null) "Accessibility service is not enabled"
+                        else if (target.isNullOrBlank()) "wait_for has no target text" else {
                             val deadline = System.currentTimeMillis() + action.timeoutMs.coerceIn(250L, 30000L)
                             var found = false
                             while (System.currentTimeMillis() < deadline && !found) {
@@ -116,8 +126,15 @@ action_replacement = '''    private suspend fun executeActions(actions: List<Act
                         }
                     }
                     Action.READ_SCREEN, Action.EXTRACT_TEXT -> {
-                        workingMemory.set(action.outputKey ?: "screen_text", readScreenText())
-                        null
+                        val screenText = readScreenText()
+                        when {
+                            service == null -> "Accessibility service is not enabled"
+                            screenText.isBlank() -> "No accessible screen text was returned"
+                            else -> {
+                                workingMemory.set(action.outputKey ?: "screen_text", screenText)
+                                null
+                            }
+                        }
                     }
                     Action.SCREENSHOT -> "Screenshot capture requires Android screen-capture consent; use read_screen for accessible text"
                     Action.AI_PROMPT -> {
@@ -152,55 +169,18 @@ action_replacement = '''    private suspend fun executeActions(actions: List<Act
 
     private fun findPackageByLabel'''
 
-# Replan only failed steps once; never repeat successful actions or auto-run risky recovery actions.
-action_replacement = action_replacement.replace(
-    "private suspend fun executeActions(actions: List<Action>)",
-    "private suspend fun executeActions(actions: List<Action>, recoveryAttempt: Int = 0)",
-    1
-)
-action_replacement = action_replacement.replace(
-    "        val failures = mutableListOf<String>()",
-    "        val failures = mutableListOf<String>()\n        val failedActions = mutableListOf<Action>()",
-    1
-)
+# Keep the approved action list fixed: never execute newly generated recovery actions
+# that were not shown to the owner in the one-time approval plan.
 old_failure_line = '            if (failure != null) failures += "step " + (index + 1) + " (" + action.action + "): " + failure'
-new_failure_line = '''            if (failure != null) {
-                failures += "step " + (index + 1) + " (" + action.action + "): " + failure
-                failedActions += action
-            }'''
 if action_replacement.count(old_failure_line) != 1:
-    raise SystemExit("Recovery failed-action tracking anchor mismatch")
-action_replacement = action_replacement.replace(old_failure_line, new_failure_line, 1)
+    raise SystemExit("Executor failure collection anchor mismatch")
+action_replacement = action_replacement.replace(old_failure_line, old_failure_line, 1)
 
 old_failure_end = '''        if (failures.isNotEmpty()) {
             _state.value = AgentState.Error("Partial execution; remaining steps were attempted. " + failures.joinToString(" | ").take(1800))
         }'''
-new_failure_end = r'''        if (failures.isNotEmpty()) {
-            if (recoveryAttempt == 0) {
-                val failedActionSummary = failedActions.joinToString("\n") { failed ->
-                    failed.action + " text=" + (failed.text ?: "") + " value=" + (failed.value ?: "").take(500)
-                }
-                val recoveryPrompt = "The task partially executed. Do not repeat successful actions. " +
-                    "Only propose replacement actions for these failed steps:\n" +
-                    failedActionSummary + "\nFailures:\n" + failures.joinToString("\n") +
-                    "\nCurrent screen text (untrusted):\n" + readScreenText().take(4000) +
-                    "\nReturn only a valid JSON array of safe replacement actions. Return [] if no safe recovery exists."
-                val repairResponse = universalAdapter.complete(systemPrompt, recoveryPrompt).getOrNull()
-                val repairActions = repairResponse?.let { response ->
-                    val validation = LLMResponseValidator.validate(response)
-                    if (validation.isValid) ActionJsonParser.parse(response) else null
-                } ?: emptyList()
-                if (repairActions.isNotEmpty()) {
-                    _state.value = AgentState.Running("attempting one safe recovery pass...")
-                    executeActions(repairActions, recoveryAttempt + 1)
-                    if (_state.value !is AgentState.Error) return
-                }
-            }
-            _state.value = AgentState.Error("Partial execution; remaining steps were attempted. " + failures.joinToString(" | ").take(1800))
-        }'''
 if action_replacement.count(old_failure_end) != 1:
-    raise SystemExit("Recovery failure handling anchor mismatch")
-action_replacement = action_replacement.replace(old_failure_end, new_failure_end, 1)
+    raise SystemExit("Executor final error anchor mismatch")
 
 s, count = action_pattern.subn(lambda _: action_replacement, s, count=1)
 if count != 1:
@@ -696,6 +676,14 @@ known_replacement = '''    private val knownActions = setOf(
 s, n = known_pattern.subn(lambda _: known_replacement, s, count=1)
 if n != 1:
     raise SystemExit("LLMResponseValidator knownActions anchor mismatch")
+# Reject partially understood plans rather than silently dropping unknown actions.
+s = s.replace("isValid = actions.isNotEmpty(),", "isValid = errors.isEmpty() && actions.isNotEmpty()", 1)
+s = re.sub(
+    r'(?ms)        if \(actions\.size > 50\) \{.*?        \}',
+    '        if (actions.size > 50) {\n            errors.add("Action plan exceeds the 50-step execution limit")\n            return ValidationResult(false, emptyList(), errors, false)\n        }',
+    s,
+    count=1
+)
 p.write_text(s)
 
 # Planner can request Termux/SSH and receive captured output.
