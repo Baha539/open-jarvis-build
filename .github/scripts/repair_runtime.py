@@ -659,34 +659,39 @@ if 'run_command  → {"action":"run_command"' not in s:
         'run_command  → {"action":"run_command","value":"shell command","outputKey":"command_output"}\nread_screen  → {"action":"read_screen"}', 1)
 s = s.replace("- Use ai_prompt to delegate complex reasoning to installed AI apps",
     "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code\n- Use ai_prompt to delegate complex reasoning to installed AI apps", 1)
-run_anchor = '''                              Action.READ_SCREEN, Action.EXTRACT_TEXT -> {
-                                  workingMemory.set(action.outputKey ?: "screen_text", readScreenText())
-                                  null
-                              }
+run_case = '''                    Action.RUN_COMMAND -> {
+                        val command = workingMemory.interpolate(action.value ?: "")
+                        if (command.isBlank()) "run_command has no command value" else {
+                            val commandTimeout = action.timeoutMs.coerceIn(180000L, 900000L)
+                            val result = TermuxRunner.run(context, command, commandTimeout)
+                            val output = buildString {
+                                if (result.stdout.isNotBlank()) append(result.stdout)
+                                if (result.stderr.isNotBlank()) append("\\nSTDERR:\\n").append(result.stderr)
+                                append("\\nexit_code=").append(result.exitCode)
+                                if (result.errorMessage.isNotBlank()) append("\\ntermux_error=").append(result.errorMessage)
+                            }.take(12000)
+                            action.outputKey?.let { workingMemory.set(it, output) }
+                            when {
+                                result.errorCode != -1 -> "Termux internal error: " + result.errorMessage
+                                result.exitCode != 0 -> "Termux command exited with code " + result.exitCode + ": " + output.take(1200)
+                                command.contains("setup-qwen3-termux.sh") && output.contains("QWEN3_READY") -> {
+                                    val qwenTest = CustomProvider("http://127.0.0.1:8080/v1", "", "Qwen3-0.6B").testConnection()
+                                    if (qwenTest.isSuccess) {
+                                        universalAdapter.saveSettings("Qwen 3 (EC2)", "http://127.0.0.1:8080/v1", "", "Qwen3-0.6B")
+                                        null
+                                    } else {
+                                        "Qwen3 tunnel is running, but the OpenAI-compatible API test failed: " + (qwenTest.exceptionOrNull()?.message ?: "unknown error")
+                                    }
+                                }
+                                else -> null
+                            }
+                        }
+                    }
 '''
-run_case = run_anchor + '''                              Action.RUN_COMMAND -> {
-                                  val command = workingMemory.interpolate(action.value ?: "")
-                                  if (command.isBlank()) "run_command has no command value" else {
-                                      val commandTimeout = action.timeoutMs.coerceIn(180000L, 900000L)
-                                      val result = TermuxRunner.run(context, command, commandTimeout)
-                                      val output = buildString {
-                                          if (result.stdout.isNotBlank()) append(result.stdout)
-                                          if (result.stderr.isNotBlank()) append("\\nSTDERR:\\n").append(result.stderr)
-                                          append("\\nexit_code=").append(result.exitCode)
-                                          if (result.errorMessage.isNotBlank()) append("\\ntermux_error=").append(result.errorMessage)
-                                      }.take(12000)
-                                      action.outputKey?.let { workingMemory.set(it, output) }
-                                      when {
-                                          result.errorCode != -1 -> "Termux internal error: " + result.errorMessage
-                                          result.exitCode != 0 -> "Termux command exited with code " + result.exitCode + ": " + output.take(1200)
-                                          else -> null
-                                      }
-                                  }
-                              }
-'''
-if s.count(run_anchor) != 1:
-    raise SystemExit("AgentCore Termux action insertion anchor mismatch")
-s = s.replace(run_anchor, run_case, 1)
+shot_anchor = '                    Action.SCREENSHOT -> "Screenshot capture requires Android screen-capture consent; use read_screen for accessible text"'
+if s.count(shot_anchor) != 1:
+    raise SystemExit("AgentCore screenshot action anchor mismatch")
+s = s.replace(shot_anchor, run_case + shot_anchor, 1)
 p.write_text(s)
 
 
