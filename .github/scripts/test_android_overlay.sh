@@ -35,6 +35,7 @@ for attempt in $(seq 1 20); do
   sleep 1
 done
 adb shell dumpsys activity services com.openjarvis > "$GITHUB_WORKSPACE/services.txt" || true
+adb shell dumpsys accessibility > "$GITHUB_WORKSPACE/accessibility-dump.txt" || true
 if ! grep -q 'OVERLAY_ATTACHED_INPUT_READY' "$GITHUB_WORKSPACE/startup-before-input.txt"; then
   adb shell dumpsys window windows > "$GITHUB_WORKSPACE/window-dump.txt"
   adb shell appops get com.openjarvis SYSTEM_ALERT_WINDOW > "$GITHUB_WORKSPACE/overlay-appops.txt"

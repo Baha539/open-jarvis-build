@@ -999,6 +999,7 @@ jobs:
             startup-before-input.txt
             startup-logcat.txt
             services.txt
+            accessibility-dump.txt
             window-dump.txt
             accessibility-setting.txt
             overlay-appop.txt

@@ -353,6 +353,27 @@ if "override fun onResume()" not in s:
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {''',"permission refresh lifecycle")
+old_permission_check = '''    private fun isAccessibilityServiceEnabled(): Boolean {
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+
+        val componentName = ComponentName(this, JarvisAccessibilityService::class.java)
+        return enabledServices.contains(componentName.flattenToString())
+    }'''
+new_permission_check = '''    private fun isAccessibilityServiceEnabled(): Boolean {
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val componentName = ComponentName(this, JarvisAccessibilityService::class.java)
+        return enabledServices.split(':').any { raw ->
+            ComponentName.unflattenFromString(raw.trim()) == componentName
+        }
+    }'''
+s=once(s, old_permission_check, new_permission_check, "normalized accessibility component matching")
+
 s=once(s,"                val accessibilityEnabled = isAccessibilityServiceEnabled()\n                val overlayEnabled = Settings.canDrawOverlays(this)",
        "                val accessibilityEnabled = remember(permissionRefresh) { isAccessibilityServiceEnabled() }\n                val overlayEnabled = remember(permissionRefresh) { Settings.canDrawOverlays(this) }",
        "permission state recomposition")
