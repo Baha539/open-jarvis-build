@@ -381,6 +381,7 @@ s=re.sub(r'(?ms)^    private fun isAuthorized\(\): Boolean \{.*?^    \}\n', ''' 
     }
 ''',s,count=1)
 s=s.replace('private const val SOCKET_NAME = "jarvis.port"','const val SOCKET_NAME = "jarvis_bridge"')
+s=s.replace('const val SOCKET_NAME = "jarvis.port"', 'const val SOCKET_NAME = "jarvis_bridge"')
 s=s.replace('const val SOCKET_NAME = "jarvis.port"','const val SOCKET_NAME = "jarvis_bridge"')
 accept=re.compile(r'(?ms)^    private suspend fun acceptConnections\(\).*?^    \}\n')
 accept_replacement='''    private suspend fun acceptConnections() = withContext(Dispatchers.IO) {
@@ -473,6 +474,7 @@ assert "onStartBridge = onStartOverlay" in dash or "Button(onClick = onStartOver
 assert "Auto-proceeds in" not in (ROOT/"agent/RiskyActionConfirmation.kt").read_text()
 bridge=(ROOT/"bridge/SocketServer.kt").read_text()
 assert "LocalServerSocket(SOCKET_NAME)" in bridge
+assert 'const val SOCKET_NAME = "jarvis_bridge"' in bridge
 assert "client.peerCredentials.uid in allowedUids" in bridge
 assert "Process.myUid()" not in bridge
 cli=(Path("source/scripts/jarvis.sh")).read_text()
