@@ -73,6 +73,22 @@ jobs:
           fi
 
           cat gradle.properties
+          if grep -q '^org.gradle.jvmargs=' gradle.properties; then
+            sed -i 's#^org.gradle.jvmargs=.*#org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8#' gradle.properties
+          else
+            echo 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> gradle.properties
+          fi
+          if grep -q '^org.gradle.parallel=' gradle.properties; then
+            sed -i 's/^org.gradle.parallel=.*/org.gradle.parallel=false/' gradle.properties
+          else
+            echo 'org.gradle.parallel=false' >> gradle.properties
+          fi
+          if grep -q '^org.gradle.workers.max=' gradle.properties; then
+            sed -i 's/^org.gradle.workers.max=.*/org.gradle.workers.max=2/' gradle.properties
+          else
+            echo 'org.gradle.workers.max=2' >> gradle.properties
+          fi
+          cat gradle.properties
 
       - name: Add Android Material XML theme dependency
         working-directory: source
@@ -109,7 +125,7 @@ jobs:
       - name: Build APK
         working-directory: source
         run: |
-          gradle --no-daemon assembleDebug
+          gradle --no-daemon --max-workers=2 assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
