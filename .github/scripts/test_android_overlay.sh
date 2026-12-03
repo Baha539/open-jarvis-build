@@ -6,6 +6,8 @@ trap 'adb logcat -d -t 10000 > "$GITHUB_WORKSPACE/startup-logcat.txt" 2>/dev/nul
 APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
 test -s "$APK"
 adb install -r "$APK"
+# Clear the package's stopped state before enabling its Accessibility service.
+adb shell am force-stop com.openjarvis
 
 adb shell appops set com.openjarvis SYSTEM_ALERT_WINDOW allow
 adb shell settings put secure enabled_accessibility_services com.openjarvis/.accessibility.JarvisAccessibilityService
@@ -23,7 +25,6 @@ if [ "$ACCESSIBILITY_ENABLED" != "1" ] || [[ "$ACCESSIBILITY_SETTING" != *"Jarvi
   exit 1
 fi
 adb logcat -c
-adb shell am force-stop com.openjarvis
 adb shell am start -n com.openjarvis/.ui.MainActivity
 sleep 3
 sleep 8
