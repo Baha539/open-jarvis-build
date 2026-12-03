@@ -892,15 +892,7 @@ jobs:
           s = p.read_text()
           if "import java.net.InetAddress" not in s:
               s = s.replace("import java.net.ServerSocket\n", "import java.net.ServerSocket\nimport java.net.InetAddress\n")
-          s = s.replace("import android.os.Process\n", "")
-          auth_pattern = re.compile(r'(?ms)^    private val allowedUids = setOf\(.*?^    private fun isAuthorized\(\): Boolean \{.*?^    \}\n')
-          auth_replacement = """    private fun isAuthorized(clientSocket: Socket): Boolean =
-                  clientSocket.inetAddress.isLoopbackAddress
-          """
-          s, count = auth_pattern.subn(lambda _: auth_replacement, s, count=1)
-          if count != 1:
-              raise SystemExit(f"SocketServer authorization replacement mismatch: {count}")
-          s = s.replace("if (!isAuthorized())", "if (!isAuthorized(clientSocket))")
+          # Keep the original per-UID authorization function and call unchanged.
           if s.count("ServerSocket(0)") != 1:
               raise SystemExit("SocketServer ephemeral bind anchor mismatch")
           s = s.replace("ServerSocket(0)", "ServerSocket(18787, 16, InetAddress.getLoopbackAddress())", 1)
