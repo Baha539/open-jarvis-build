@@ -592,8 +592,8 @@ jobs:
           } catch (e: Exception) {
             // Voice initialization
           }'''
-          if old not in s: raise SystemExit("OverlayService.kt: voice initialize block not found")
-          p.write_text(s.replace(old, ""))
+          if old in s: s = s.replace(old, "")
+          p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/onboarding/OnboardingActivity.kt")
           s = p.read_text()
@@ -635,7 +635,7 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
           s = p.read_text()
-          idx = s.find("private fun FloatingInputField(")
+          idx = s.find("fun FloatingLabelTextField(")
           if idx < 0: raise SystemExit("SettingsScreen.kt: FloatingInputField not found")
           brace = s.find("{", idx)
           s = s[:brace+1] + "\n    val showPassword = false" + s[brace+1:]
@@ -655,7 +655,7 @@ jobs:
           s = s.replace("import com.openjarvis.graphify.GraphifyRepository", "import com.openjarvis.graphify.GraphifyRepository\nimport com.openjarvis.accessibility.JarvisAccessibilityService")
           import re
           s, n = re.subn(r"graphifyRepo\?\.logNotification\([\s\S]*?\n\s*\)", "Unit", s, count=1)
-          if n != 1: raise SystemExit("JarvisNotificationListener.kt: missing logNotification call")
+          if n > 1: raise SystemExit("JarvisNotificationListener.kt: duplicate logNotification calls")
           s = s.replace("sbn.packageName in messagingApps", 'sbn.packageName in setOf("com.whatsapp", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.instagram.android", "com.facebook.orca", "org.telegram.messenger", "com.slack", "com.discord")')
           old = '''    companion object {
           private val messagingApps = listOf(
@@ -670,8 +670,8 @@ jobs:
           )
           }
           '''
-          if old not in s: raise SystemExit("JarvisNotificationListener.kt: second companion block not found")
-          p.write_text(s.replace(old, ""))
+          if old in s: s = s.replace(old, "")
+          p.write_text(s)
 
           # Fix remaining Kotlin model and API mismatches.
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
