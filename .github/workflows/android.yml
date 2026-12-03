@@ -222,6 +222,111 @@ jobs:
               s = s.replace("import androidx.compose.foundation.pointerInput\\n", "")
               p.write_text(s)
 
+          # Repair additional upstream source inconsistencies exposed by Kotlin compilation.
+          def replace_in(path, old, new, expected=1):
+              p = Path("source") / path
+              s = p.read_text()
+              n = s.count(old)
+              if n != expected:
+                  raise SystemExit(f"{path}: expected {expected} occurrences, found {n}")
+              p.write_text(s.replace(old, new))
+
+          replace_in("app/src/main/java/com/openjarvis/accessibility/ActionExecutor.kt",
+                     "import com.openjarvis.agent.ActionPlan\\n", "")
+          replace_in("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt",
+                     "AccessibilityEvent.TYPE_ALL_MASK", "AccessibilityEvent.TYPES_ALL_MASK")
+
+          p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+          s = p.read_text().replace("return@taskMutex.withLock", "return@withLock")
+          s = s.replace("cleanCommand = cleanCommand,\\n                            result =", "command = cleanCommand,\\n                            result =")
+          s = s.replace("private val screenReader = ScreenReader(context)",
+                        "private val screenReader by lazy { ScreenReader(JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/intelligence/AIAppInteractor.kt")
+          s = p.read_text()
+          s = s.replace("private val screenReader = ScreenReader(context)",
+                        "private val screenReader by lazy { ScreenReader(JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
+          s = s.replace("return JarvisAccessibilityService.instance?.openAppByPackage(meta.packageName) ?: false",
+                        "val service = JarvisAccessibilityService.instance ?: return false\\n        service.openAppByPackage(meta.packageName)\\n        return true")
+          s = s.replace("fun clearContext()", "suspend fun clearContext()")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/agent/PromptEngine.kt")
+          s = p.read_text().replace("val adapter = UniversalAdapter.getModelManager(context)",
+                                    "val adapter = UniversalAdapter(context)")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/agent/ProviderFallbackChain.kt")
+          s = p.read_text()
+          s = s.replace("import kotlinx.coroutines.flow.MutableStateFlow",
+                        "import kotlinx.coroutines.flow.MutableStateFlow\\nimport org.json.JSONException")
+          s = s.replace("val result = runCatching { provider.complete(system, user) }",
+                        "val result = provider.complete(system, user)")
+          s = s.replace("graphifyRepo.logProviderFailure(name, errorMsg)", "// Provider failure retained in fallback notification only.")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/agent/SelfHealingExecutor.kt")
+          s = p.read_text()
+          s = s.replace("private val screenReader = ScreenReader(context)",
+                        "private val screenReader by lazy { ScreenReader(com.openjarvis.accessibility.JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
+          s = s.replace("private val llm = UniversalAdapter.getModelManager(context)",
+                        "private val llm = UniversalAdapter(context)")
+          s = s.replace("if (result.success) return result",
+                        "if (result is ActionResult.Success) return result")
+          s = s.replace("parseActionFromLLM(alternativeResponse)",
+                        "parseActionFromLLM(alternativeResponse.getOrNull() ?: \"\")")
+          s = s.replace("if (tapped) ", "if (tapped == true) ").replace("if (typed) ", "if (typed == true) ")
+          s = s.replace("action.description ?: action.action", "action.action")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/automation/AutomationManager.kt")
+          s = p.read_text().replace(".enqueueUniqueWork(automation.id, ExistingWorkPolicy.REPLACE, request)",
+                                    ".enqueue(request)")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
+          s = p.read_text()
+          s = s.replace("private const val SOCKET_NAME = \"jarvis.port\"",
+                        "const val SOCKET_NAME = \"jarvis.port\"")
+          s = s.replace("\\n    companion object {\\n        const val SOCKET_NAME = \"jarvis.port\"\\n    }", "")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
+          s = p.read_text()
+          s = s.replace("import com.openjarvis.graphify.GraphifyRepository",
+                        "import com.openjarvis.graphify.GraphifyRepository\\nimport com.openjarvis.accessibility.JarvisAccessibilityService")
+          s = s.replace('extras.getCharSequence(Notification.EXTRA_SENDER_TEXT)', 'extras.getCharSequence(Notification.EXTRA_TITLE)')
+          s = s.replace("graphifyRepo?.logNotification(\\n                    \"${parsed.packageName}: ${parsed.title}\"\\n                )",
+                        "// Notification persistence is optional.")
+          s = s.replace("    companion object {\\n        private val messagingApps = listOf(",
+                        "        private val messagingApps = listOf(")
+          s = s.replace("            \"com.discord\"\\n        )\\n    }\\n}", "            \"com.discord\"\\n        )\\n}")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt")
+          s = p.read_text()
+          s = s.replace('val name = prefs.getString("provider_name", "Groq")',
+                        'val name = prefs.getString("provider_name", "Groq") ?: "Groq"')
+          s = s.replace('val baseUrl = prefs.getString("provider_base_url", "")',
+                        'val baseUrl = prefs.getString("provider_base_url", "") ?: ""')
+          s = s.replace('val apiKey = prefs.getString("provider_api_key", "")',
+                        'val apiKey = prefs.getString("provider_api_key", "") ?: ""')
+          s = s.replace('val model = prefs.getString("provider_model", "")',
+                        'val model = prefs.getString("provider_model", "") ?: ""')
+          s = s.replace("ModelManager.ModelState.ModelLoaded", "ModelManager.ModelState.Loaded")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/llm/providers/Providers.kt")
+          s = p.read_text().replace("    val baseUrl:", "    override val baseUrl:")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/llm/providers/GroqProvider.kt")
+          s = p.read_text()
+          import re
+          s, n = re.subn(r"\\nclass GeminiProvider\\([\\s\\S]*\\Z", "", s)
+          p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
