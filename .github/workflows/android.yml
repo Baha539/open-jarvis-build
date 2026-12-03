@@ -464,46 +464,6 @@ jobs:
           s = p.read_text().replace("voiceManager.initialize()", "Unit")
           p.write_text(s)
 
-          p = Path("source/app/src/main/java/com/openjarvis/ui/onboarding/OnboardingActivity.kt")
-          s = p.read_text()
-          s = s.replace("lifecycleScope.launch {", "CoroutineScope(Dispatchers.Main).launch {")
-          if "import kotlinx.coroutines.CoroutineScope" not in s:
-              s = s.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay")
-          p.write_text(s)
-
-          p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
-          s = p.read_text()
-          s = s.replace('''                (expandHorizontally(
-                    animationSpec = spring(
-                        stiffness = Spring.StiffnessMedium,
-                        dampingRatio = 0.8f
-                    )
-                ) + expandVertically(
-                    animationSpec = spring(
-                        stiffness = 260f,
-                        dampingRatio = 0.8f
-                    )
-                ) + fadeIn(animationSpec = tween(150, delayMillis = 240)))''',
-          '''                (expandHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
-                    expandVertically(animationSpec = spring(stiffness = 260f, dampingRatio = 0.8f)) +
-                    fadeIn(animationSpec = tween(150, delayMillis = 240))).togetherWith(fadeOut())''')
-          s = s.replace('''                (shrinkHorizontally(
-                    animationSpec = spring(
-                        stiffness = Spring.StiffnessMedium,
-                        dampingRatio = 0.8f
-                    )
-                ) + shrinkVertically(
-                    animationSpec = spring(
-                        stiffness = Spring.StiffnessMedium,
-                        dampingRatio = 0.8f
-                    )
-                ) + fadeOut(animationSpec = tween(100)))''',
-          '''                (shrinkHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
-                    shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
-                    fadeOut(animationSpec = tween(100))).togetherWith(fadeIn())''')
-          s = s.replace("    HorizontalDivider(", "    androidx.compose.material.Divider(")
-          p.write_text(s)
-
           p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
           s = p.read_text()
           s = s.replace("    isPassword: Boolean = false,", "    isPassword: Boolean = false,\n    showPassword: Boolean = false,")
