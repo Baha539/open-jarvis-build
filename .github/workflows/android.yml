@@ -1362,7 +1362,8 @@ jobs:
 
           '''
           if "private fun TaskComposer(" not in s:
-              s = s.replace("@Composable\n          private fun OrbBackground()", composer + "@Composable\n          private fun OrbBackground()", 1)
+              if "@Composable\nprivate fun OrbBackground()" not in s: raise SystemExit("TaskComposer insertion anchor missing")
+          s = s.replace("@Composable\nprivate fun OrbBackground()", composer + "@Composable\nprivate fun OrbBackground()", 1)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
@@ -1398,14 +1399,18 @@ jobs:
                               }
                           }''', 1)
           s = s.replace("                if (!accessibilityEnabled || !overlayEnabled) {", "                if (!accessibilityEnabled) {", 1)
-          s = s.replace('''                        onStartOverlay = { startOverlayService() },
-                                      onOpenSettings = { openSettings() },
-                                      graphifyRepo = graphifyRepo,''', '''                        onStartOverlay = { startOverlayService() },
-                                      onOpenSettings = { openSettings() },
-                                      onExecuteCommand = { agentCore.executeTask(it) },
-                                      onStartVoice = { requestVoicePermission() },
-                                      agentState = agentState,
-                                      graphifyRepo = graphifyRepo,''', 1)
+          old_dashboard_args = '''                        onStartOverlay = { startOverlayService() },
+                        onOpenSettings = { openSettings() },
+                        graphifyRepo = graphifyRepo,'''
+          new_dashboard_args = '''                        onStartOverlay = { startOverlayService() },
+                        onOpenSettings = { openSettings() },
+                        onExecuteCommand = { agentCore.executeTask(it) },
+                        onStartVoice = { requestVoicePermission() },
+                        agentState = agentState,
+                        graphifyRepo = graphifyRepo,'''
+          if s.count(old_dashboard_args) != 1:
+              raise SystemExit("MainActivity DashboardScreen arguments anchor mismatch")
+          s = s.replace(old_dashboard_args, new_dashboard_args, 1)
           s = s.replace("    private fun startOverlayService() {\n        startService(Intent(this, OverlayService::class.java))\n        Toast.makeText(this, \"Jarvis is active\", Toast.LENGTH_SHORT).show()\n    }", '''    private fun requestVoicePermission() {
               if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                   beginVoiceListening()
