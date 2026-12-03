@@ -1113,9 +1113,9 @@ method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
                     graphifyRepo.logTask(command, "partial execution: " + failure.message, universalAdapter.getProviderName(), latency)
                     _state.value = AgentState.Error(failure.message)
                 } else {
-                    graphifyRepo.logTask(command, "success", universalAdapter.getProviderName(), latency)
+                    graphifyRepo.logTask(command, "actions executed; outcome requires verification", universalAdapter.getProviderName(), latency)
                     analysisEngine.analyzeLastTask()
-                    _state.value = AgentState.Done("done")
+                    _state.value = AgentState.Done("Actions finished; verify the final result")
                 }
             }
         }
