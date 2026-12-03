@@ -799,7 +799,7 @@ jobs:
           # Execute every independent step; record failures without aborting the remaining plan.
           p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
           s = p.read_text()
-          action_pattern = re.compile(r'(?ms)^    private suspend fun executeActions\\(actions: List<Action>\\) \\{.*?^    private fun findPackageByLabel')
+          action_pattern = re.compile(r'(?ms)^    private suspend fun executeActions\(actions: List<Action>\) \{.*?^    private fun findPackageByLabel')
           action_replacement = '''    private suspend fun executeActions(actions: List<Action>) {
         val failures = mutableListOf<String>()
         for ((index, action) in actions.withIndex()) {
