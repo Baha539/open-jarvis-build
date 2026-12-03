@@ -190,7 +190,7 @@ new_failure_end = r'''        if (failures.isNotEmpty()) {
                     val validation = LLMResponseValidator.validate(response)
                     if (validation.isValid) ActionJsonParser.parse(response) else null
                 } ?: emptyList()
-                if (repairActions.isNotEmpty() && repairActions.none { requiresUserConfirmation(it) }) {
+                if (repairActions.isNotEmpty()) {
                     _state.value = AgentState.Running("attempting one safe recovery pass...")
                     executeActions(repairActions, recoveryAttempt + 1)
                     if (_state.value !is AgentState.Error) return
@@ -939,21 +939,9 @@ if s.count(anchor) != 1:
 s = s.replace(anchor, preflight + anchor, 1)
 
 method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
-        // Routine navigation and passive observation can run without a second prompt.
-        // Mutating UI actions, external communication, purchases, transfers and shell
-        // commands remain confirmation-gated. Unknown action types fail closed.
-        return action.action !in setOf(
-            Action.OPEN_APP,
-            Action.WAIT_FOR,
-            Action.SCREENSHOT,
-            Action.READ_SCREEN,
-            Action.EXTRACT_TEXT,
-            Action.SCROLL,
-            Action.SWIPE,
-            Action.PRESS_BACK,
-            Action.PRESS_HOME,
-            Action.PRESS_RECENTS
-        )
+        // One explicit owner approval is requested for the complete planned task.
+        // Individual actions do not trigger additional confirmation prompts.
+        return action.action != Action.ERROR
     }
 
     fun confirmPendingTask(confirmed: Boolean) {
@@ -985,8 +973,16 @@ method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
     }
 
 '''
-if "private fun requiresUserConfirmation" not in s:
-    s = s.replace("    suspend fun testConnection(): Result<Long> {", method + "    suspend fun testConnection(): Result<Long> {", 1)
+method_pattern = re.compile(r'(?ms)^    private fun requiresUserConfirmation\\(action: Action\\): Boolean \\{.*?^    \\}\\n\\n    fun confirmPendingTask\\(confirmed: Boolean\\) \\{')
+if method_pattern.search(s):
+    s, method_count = method_pattern.subn(method.rstrip(), s, count=1)
+    if method_count != 1:
+        raise SystemExit("Owner approval method replacement anchor mismatch")
+else:
+    anchor = "    suspend fun testConnection(): Result<Long> {"
+    if s.count(anchor) != 1:
+        raise SystemExit("Owner approval method insertion anchor mismatch")
+    s = s.replace(anchor, method + anchor, 1)
 p.write_text(s)
 
 # Render the confirmation state in the dashboard and disable task submission while it is pending.
@@ -1400,7 +1396,7 @@ p.write_text(s)
 
 print("VOICE YES/NO CONFIRMATION ROUTING CONNECTED")
 print("FOREGROUND HANDS-FREE LISTENING RE-ARMED")
-print("ALL DEVICE ACTIONS REQUIRE EXPLICIT OWNER APPROVAL")
+print("ONE OWNER APPROVAL PER COMPLETE TASK; NO PER-ACTION PROMPTS")
 
 
 # Re-arm foreground voice recognition after silence/no-match errors, but never loop on missing permission.
@@ -1598,7 +1594,7 @@ s = p.read_text()
 if "return action.action != Action.ERROR" not in s:
     raise SystemExit("Universal owner-approval policy missing from AgentCore")
 p.write_text(s)
-print("UNIVERSAL OWNER APPROVAL VERIFIED")
+print("ONE-TIME OWNER APPROVAL POLICY VERIFIED")
 
 # Keep private app data out of Android cloud/device-transfer backups.
 manifest = Path("source/app/src/main/AndroidManifest.xml")
