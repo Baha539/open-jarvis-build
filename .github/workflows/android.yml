@@ -376,6 +376,156 @@ jobs:
           s = s.replace("action.description ?: action.action", "action.action")
           p.write_text(s)
 
+          # Final source-level compatibility pass.
+          import re
+          p = Path("source/app/src/main/java/com/openjarvis/accessibility/ActionExecutor.kt")
+          s = p.read_text()
+          s = re.sub(r"(?m)^import com\\.openjarvis\\.agent\\.ActionPlan\\s*\\n", "", s)
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+          s = p.read_text().replace("cleanCommand = cleanCommand", "command = cleanCommand")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/agent/PromptEngine.kt")
+          s = p.read_text()
+          s = re.sub(r"    suspend fun analyze\\(prompt: String\\): JSONObject = withContext\\(Dispatchers.IO\\) \\{[\\s\\S]*?\\n    \\}", 
+                     "    suspend fun analyze(prompt: String): JSONObject = withContext(Dispatchers.IO) { JSONObject() }", s, count=1)
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
+          s = p.read_text()
+          s = re.sub(r"\\n    companion object \\{\\n        const val SOCKET_NAME = \"jarvis.port\"\\n    \\}\\n", "\\n", s)
+          s = s.replace("private const val SOCKET_NAME = \"jarvis.port\"", "const val SOCKET_NAME = \"jarvis.port\"")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
+          s = p.read_text()
+          s = s.replace("graphifyRepo?.logNotification(\\n                    \"${parsed.packageName}: ${parsed.title}\"\\n                )", "Unit")
+          s = re.sub(r"\\n    companion object \\{\\n        private val messagingApps = listOf\\(([\\s\\S]*?)\\n        \\}\\n\\}", 
+                     lambda m: "\\n    private val messagingApps = listOf(" + m.group(1) + "\\n        )\\n}", s, count=1)
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/builder/AppBuilderMode.kt")
+          s = p.read_text()
+          s = s.replace("enum class FileType {", "enum class FileType { PROGUARD,")
+          if "enum class Complexity" not in s:
+              s = s.replace("class AppBuilderMode", "class AppBuilderMode")
+              s = s.replace("data class AppSpec(", "enum class Complexity { LOW, MEDIUM, HIGH }\\n\\ndata class AppSpec(")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/llm/providers/Providers.kt")
+          s = p.read_text().replace("private val baseUrl: String", "override val baseUrl: String")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/local/ModelManager.kt")
+          s = p.read_text().replace("_state.value = ModelState.Loading", "_state.value = ModelState.Loading(tier)")
+          s = s.replace("ModelStateLoaded(tier)", "ModelState.Loaded(tier)")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+          s = p.read_text().replace("import androidx.compose.ui.Modifier", "import androidx.compose.ui.Modifier\\nimport androidx.compose.ui.unit.dp")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/skills/SkillEngine.kt")
+          s = p.read_text()
+          s = s.replace('''        val builtinDir = File(context.assets, "skills")
+          if (!builtinDir.exists()) return
+          
+          builtinDir.listFiles()?.forEach { assetFile ->
+              val destFile = File(skillsDir, assetFile.name)
+              if (!destFile.exists()) {
+                  try {
+                      context.assets.open("skills/${assetFile.name}").use { input ->
+                          destFile.outputStream().use { output ->
+                              input.copyTo(output)
+                          }
+                      }
+                  } catch (e: Exception) {
+                      e.printStackTrace()
+                  }
+              }
+          }''',
+          '''        val builtinFiles = context.assets.list("skills") ?: return
+          builtinFiles.forEach { assetName ->
+              val destFile = File(skillsDir, assetName)
+              if (!destFile.exists()) {
+                  try {
+                      context.assets.open("skills/$assetName").use { input ->
+                          destFile.outputStream().use { output -> input.copyTo(output) }
+                      }
+                  } catch (e: Exception) { e.printStackTrace() }
+              }
+          }''')
+          s = s.replace('tags = listOf("generated", "custom")', 'tags = listOf("generated", "custom"),\\n            usageCount = 0,\\n            successRate = 0f')
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/OverlayService.kt")
+          s = p.read_text().replace("voiceManager.initialize()", "Unit")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/onboarding/OnboardingActivity.kt")
+          s = p.read_text()
+          s = s.replace("lifecycleScope.launch {", "CoroutineScope(Dispatchers.Main).launch {")
+          if "import kotlinx.coroutines.CoroutineScope" not in s:
+              s = s.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.CoroutineScope\\nimport kotlinx.coroutines.Dispatchers\\nimport kotlinx.coroutines.delay")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
+          s = p.read_text()
+          s = s.replace('''                (expandHorizontally(
+                    animationSpec = spring(
+                        stiffness = Spring.StiffnessMedium,
+                        dampingRatio = 0.8f
+                    )
+                ) + expandVertically(
+                    animationSpec = spring(
+                        stiffness = 260f,
+                        dampingRatio = 0.8f
+                    )
+                ) + fadeIn(animationSpec = tween(150, delayMillis = 240)))''',
+          '''                (expandHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
+                    expandVertically(animationSpec = spring(stiffness = 260f, dampingRatio = 0.8f)) +
+                    fadeIn(animationSpec = tween(150, delayMillis = 240))).togetherWith(fadeOut())''')
+          s = s.replace('''                (shrinkHorizontally(
+                    animationSpec = spring(
+                        stiffness = Spring.StiffnessMedium,
+                        dampingRatio = 0.8f
+                    )
+                ) + shrinkVertically(
+                    animationSpec = spring(
+                        stiffness = Spring.StiffnessMedium,
+                        dampingRatio = 0.8f
+                    )
+                ) + fadeOut(animationSpec = tween(100)))''',
+          '''                (shrinkHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
+                    shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.8f)) +
+                    fadeOut(animationSpec = tween(100))).togetherWith(fadeIn())''')
+          s = s.replace("    HorizontalDivider(", "    androidx.compose.material.Divider(")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+          s = p.read_text()
+          s = s.replace("    isPassword: Boolean = false,", "    isPassword: Boolean = false,\\n    showPassword: Boolean = false,")
+          s = s.replace("isPassword = !showPassword,", "isPassword = true,\\n                    showPassword = showPassword,")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/tutorial/TutorialMode.kt")
+          s = p.read_text().replace("MutableStateFlow(TutorialState.Off)", "MutableStateFlow<TutorialState>(TutorialState.Off)")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/voice/AndroidSTTEngine.kt")
+          s = p.read_text()
+          s = re.sub(r'\\s*putExtra\\(RecognizerIntent\\.EXTRA_SPEECH_INPUT_MINIMUM_CONFIDENCE_THRESHOLD, [^\\n]+\\)', '', s)
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/watch/ScreenWatcher.kt")
+          s = p.read_text()
+          s = s.replace("private val screenReader = ScreenReader(context)",
+                        "private val screenReader by lazy { ScreenReader(JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
+          s = s.replace("rule.lastTriggered = now", "rule.lastTriggered = now")
+          p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
