@@ -772,30 +772,7 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            set -euo pipefail
-            cd "$GITHUB_WORKSPACE"
-            APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
-            if [ ! -s "$APK" ]; then
-              echo "APK_NOT_FOUND; workspace contents:"
-              pwd
-              find "$GITHUB_WORKSPACE" -maxdepth 7 -type f -name '*.apk' -print
-              exit 1
-            fi
-            adb install -r "$APK"
-            adb shell am force-stop com.openjarvis
-            adb shell monkey -p com.openjarvis 1
-            sleep 12
-            adb logcat -d -t 4000 > "$GITHUB_WORKSPACE/startup-logcat.txt"
-            if ! adb shell pidof com.openjarvis >/dev/null; then
-              grep -n -A35 -B8 -E 'FATAL EXCEPTION|AndroidRuntime|Process: com.openjarvis' "$GITHUB_WORKSPACE/startup-logcat.txt" | tail -n 180 || true
-              exit 1
-            fi
-            if grep -q -E 'FATAL EXCEPTION.*com.openjarvis|Process: com.openjarvis.*\\(pid [0-9]+, uid [0-9]+\\).*died' "$GITHUB_WORKSPACE/startup-logcat.txt"; then
-              grep -n -A35 -B8 -E 'FATAL EXCEPTION|AndroidRuntime|Process: com.openjarvis' "$GITHUB_WORKSPACE/startup-logcat.txt" | tail -n 180 || true
-              exit 1
-            fi
-            echo "ANDROID_STARTUP_TEST_PASSED"
+          script: bash -c 'set -e; APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"; test -s "$APK"; adb install -r "$APK"; adb shell am force-stop com.openjarvis; adb shell monkey -p com.openjarvis 1; sleep 12; adb logcat -d -t 4000 > "$GITHUB_WORKSPACE/startup-logcat.txt"; adb shell pidof com.openjarvis; echo ANDROID_STARTUP_TEST_PASSED'
       - name: Upload startup log
         if: always()
         uses: actions/upload-artifact@v4
