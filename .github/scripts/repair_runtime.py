@@ -1070,7 +1070,7 @@ preflight = '''                        // ERROR steps are shown in the plan and 
                                 }
                             }.joinToString("\\n\\n")
                             _state.value = AgentState.AwaitingConfirmation(
-                                "Review the complete action plan before Jarvis does anything:\\n" + plan + "\\n\\nAllow this task once?"
+                                "Task: " + cleanCommand + "\\n\\nReview the complete action plan before Jarvis does anything:\\n" + plan + "\\n\\nAllow this task once?"
                             )
                             return@fold
                         }
@@ -1143,7 +1143,15 @@ p.write_text(s)
 # Show a real Allow once / Cancel dialog in the foreground activity.
 p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
 s = p.read_text()
-for imp in ["import androidx.compose.material3.AlertDialog", "import androidx.compose.material3.Text", "import androidx.compose.material3.TextButton"]:
+for imp in [
+    "import androidx.compose.material3.AlertDialog",
+    "import androidx.compose.material3.Text",
+    "import androidx.compose.material3.TextButton",
+    "import androidx.compose.foundation.rememberScrollState",
+    "import androidx.compose.foundation.verticalScroll",
+    "import androidx.compose.foundation.layout.heightIn",
+    "import androidx.compose.ui.unit.dp"
+]:
     if imp not in s:
         s = s.replace("import androidx.compose.runtime.*", "import androidx.compose.runtime.*\n" + imp, 1)
 dialog_pattern = re.compile(r'(?ms)(                    DashboardScreen\(.*?modifier = Modifier\.fillMaxSize\(\)\n                    \))')
@@ -1152,7 +1160,12 @@ dialog = '''
                         AlertDialog(
                             onDismissRequest = { agentCore.confirmPendingTask(false) },
                             title = { Text("Confirm action") },
-                            text = { Text((agentState as AgentState.AwaitingConfirmation).message) },
+                            text = {
+                                Text(
+                                    (agentState as AgentState.AwaitingConfirmation).message,
+                                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                                )
+                            },
                             confirmButton = {
                                 TextButton(onClick = { agentCore.confirmPendingTask(true) }) {
                                     Text("Allow once")
