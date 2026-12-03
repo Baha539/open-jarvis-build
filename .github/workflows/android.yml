@@ -324,7 +324,7 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/llm/providers/GroqProvider.kt")
           s = p.read_text()
           import re
-          s, n = re.subn(r"\\nclass GeminiProvider\\([\\s\\S]*\\Z", "", s)
+          s, n = re.subn(r"\nclass GeminiProvider\([\s\S]*\Z", "", s)
           p.write_text(s)
 
           print("KOTLIN PATCHES APPLIED")
