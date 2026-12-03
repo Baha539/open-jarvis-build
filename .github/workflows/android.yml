@@ -534,7 +534,7 @@ jobs:
                          '.post(requestBody.toRequestBody("application/json".toMediaType()))', s)
           p.write_text(s)
 
-            print("KOTLIN PATCHES APPLIED")
+          print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
         working-directory: source
