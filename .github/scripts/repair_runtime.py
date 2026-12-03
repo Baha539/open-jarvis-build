@@ -1113,9 +1113,22 @@ method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
                     graphifyRepo.logTask(command, "partial execution: " + failure.message, universalAdapter.getProviderName(), latency)
                     _state.value = AgentState.Error(failure.message)
                 } else {
-                    graphifyRepo.logTask(command, "actions executed; outcome requires verification", universalAdapter.getProviderName(), latency)
+                    val outputSummary = workingMemory.getAll().entries.joinToString(" | ") { (key, value) ->
+                        key + ": " + value.take(4000)
+                    }.take(12000)
+                    val outputKeys = workingMemory.getAll().keys.joinToString(", ")
+                    graphifyRepo.logTask(
+                        command,
+                        if (outputKeys.isBlank()) "actions executed; outcome requires verification"
+                        else "actions executed; outputs: " + outputKeys,
+                        universalAdapter.getProviderName(),
+                        latency
+                    )
                     analysisEngine.analyzeLastTask()
-                    _state.value = AgentState.Done("Actions finished; verify the final result")
+                    _state.value = AgentState.Done(
+                        "Actions finished; verify the final result" +
+                            if (outputSummary.isBlank()) "" else ". Output: " + outputSummary.take(7000)
+                    )
                 }
             }
         }
