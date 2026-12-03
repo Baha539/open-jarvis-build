@@ -21,26 +21,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find and configure Android SDK
+      - name: Configure Android SDK
         shell: bash
         run: |
           set -euo pipefail
-
-          echo "ANDROID_HOME=$ANDROID_HOME"
-
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
-            find "$ANDROID_HOME" -maxdepth 5 -type f -name sdkmanager
-            exit 1
-          fi
-
-          echo "Found: $SDKMANAGER"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-
-          yes | "$SDKMANAGER" --licenses || true
-
+          test -n "$SDKMANAGER"
+          SDK_DIR="$(dirname "$SDKMANAGER")"
+          echo "$SDK_DIR" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-34" \
@@ -52,7 +41,29 @@ jobs:
           gradle-version: '8.2'
 
       - name: Download Open Jarvis
-        run: git clone --depth 1 https://github.com/tokenarc/open-jarvis.git source
+        run: |
+          git clone --depth 1 https://github.com/tokenarc/open-jarvis.git source
+
+      - name: Configure AndroidX
+        working-directory: source
+        run: |
+          touch gradle.properties
+          if grep -q '^android.useAndroidX=' gradle.properties; then
+            sed -i 's/^android.useAndroidX=.*/android.useAndroidX=true/' gradle.properties
+          else
+            echo 'android.useAndroidX=true' >> gradle.properties
+          fi
+          if grep -q '^android.enableJetifier=' gradle.properties; then
+            sed -i 's/^android.enableJetifier=.*/android.enableJetifier=true/' gradle.properties
+          else
+            echo 'android.enableJetifier=true' >> gradle.properties
+          fi
+
+      - name: Verify AndroidX configuration
+        working-directory: source
+        run: |
+          cat gradle.properties
+          grep -q '^android.useAndroidX=true$' gradle.properties
 
       - name: Build APK
         working-directory: source
@@ -64,5 +75,4 @@ jobs:
           name: open-jarvis-debug-apk
           path: source/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
 
