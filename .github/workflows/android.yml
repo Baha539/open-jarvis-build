@@ -726,6 +726,92 @@ jobs:
               s = s.replace(marker, guidance + marker, 1)
               p.write_text(s)
 
+          p = Path("source/app/src/main/java/com/openjarvis/agent/PromptSanitizer.kt")
+          p.write_text("""package com.openjarvis.agent
+
+          object PromptSanitizer {
+              private const val MAX_COMMAND_LENGTH = 12000
+              fun sanitize(input: String): SanitizeResult {
+                  val clean = input.trim().replace(Regex("[\\\\x00-\\\\x08\\\\x0B\\\\x0C-\\\\x1F]"), "")
+                  if (clean.isBlank()) return SanitizeResult.Rejected("Enter a task")
+                  if (clean.length > MAX_COMMAND_LENGTH) return SanitizeResult.Rejected("Task exceeds the $MAX_COMMAND_LENGTH character input limit")
+                  return SanitizeResult.Clean(clean)
+              }
+              sealed class SanitizeResult {
+                  data class Clean(val text: String) : SanitizeResult()
+                  data class Suspicious(val sanitized: String, val warning: String) : SanitizeResult()
+                  data class Rejected(val reason: String) : SanitizeResult()
+              }
+          }
+          """.replace("\n          ", "\n"))
+
+          p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+          s = p.read_text()
+          old = """                        val validation = LLMResponseValidator.validate(rawJson)
+                        val rawForParsing = if (!validation.isValid && validation.errors.isNotEmpty()) {
+                            _state.value = AgentState.Error("Invalid response: \${validation.errors.first()}")
+                            graphifyRepo.logTask(cleanCommand, "failed: validation error", "", 0)
+                            return@fold
+                        } else {
+                            rawJson
+                        }
+                        
+                        val actions = ActionJsonParser.parse(rawForParsing)
+                            ?: run {
+                                val retry = universalAdapter.complete(
+                                    fullSystem,
+                                    "$cleanCommand\\n\\nRespond with JSON array ONLY. No other text."
+                                )
+                                retry.getOrNull()?.let { ActionJsonParser.parse(it) }
+                            }"""
+          new = """                        var rawForParsing = rawJson
+                        var validation = LLMResponseValidator.validate(rawForParsing)
+                        var actions = if (validation.isValid) validation.actions else null
+                        if (actions == null) {
+                            _state.value = AgentState.Running("repairing action plan...")
+                            val repairPrompt = "$cleanCommand\\n\\nYour previous response was not a valid executable action array. Validation errors: \${validation.errors.joinToString("; ")}. Repair it and return ONLY a JSON array using supported actions. Do not abandon the user's task."
+                            val retry = universalAdapter.complete(fullSystem, repairPrompt)
+                            rawForParsing = retry.getOrNull() ?: rawForParsing
+                            validation = LLMResponseValidator.validate(rawForParsing)
+                            actions = if (validation.isValid) validation.actions else ActionJsonParser.parse(rawForParsing)
+                        }"""
+          if s.count(old) != 1:
+              raise SystemExit(f"AgentCore validation anchor mismatch: {s.count(old)}")
+          s = s.replace(old, new, 1)
+          old = """                        executeActions(actions)
+                        
+                        graphifyRepo.logTask(
+                            cleanCommand = cleanCommand,
+                            result = "success",
+                            provider = universalAdapter.getProviderName(),
+                            latencyMs = latency
+                        )
+                        
+                        analysisEngine.analyzeLastTask()
+                        
+                        _state.value = AgentState.Done("done in \${latency}ms")"""
+          new = """                        executeActions(actions)
+                        if (_state.value is AgentState.Error) {
+                            val failure = (_state.value as AgentState.Error).message
+                            graphifyRepo.logTask(cleanCommand, "failed: $failure", universalAdapter.getProviderName(), latency)
+                            return@fold
+                        }
+                        graphifyRepo.logTask(
+                            cleanCommand = cleanCommand,
+                            result = "execution completed; verify outcome",
+                            provider = universalAdapter.getProviderName(),
+                            latencyMs = latency
+                        )
+                        analysisEngine.analyzeLastTask()
+                        _state.value = AgentState.Done("actions finished; verify result")"""
+          if s.count(old) != 1:
+              raise SystemExit(f"AgentCore completion anchor mismatch: {s.count(old)}")
+          s = s.replace(old, new, 1)
+          s = s.replace('- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]',
+                        '- If a step cannot be completed, report the specific blocker and continue independent executable steps.')
+          p.write_text(s)
+
+          print("JARVIS TASK RECOVERY PATCHES APPLIED")
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
