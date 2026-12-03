@@ -664,7 +664,8 @@ run_anchor = '''                              Action.READ_SCREEN, Action.EXTRACT
 run_case = run_anchor + '''                              Action.RUN_COMMAND -> {
                                   val command = workingMemory.interpolate(action.value ?: "")
                                   if (command.isBlank()) "run_command has no command value" else {
-                                      val result = TermuxRunner.run(context, command)
+                                      val commandTimeout = action.timeoutMs.coerceIn(180000L, 900000L)
+                                      val result = TermuxRunner.run(context, command, commandTimeout)
                                       val output = buildString {
                                           if (result.stdout.isNotBlank()) append(result.stdout)
                                           if (result.stderr.isNotBlank()) append("\\nSTDERR:\\n").append(result.stderr)
