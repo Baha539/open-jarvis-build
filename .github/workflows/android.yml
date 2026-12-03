@@ -928,6 +928,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Applies the versioned runtime and voice integration patches.
           python3 .github/scripts/repair_runtime.py
 
       - name: Configure AndroidX, Gradle memory and Maven mirror
