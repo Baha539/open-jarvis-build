@@ -1472,3 +1472,19 @@ p.write_text(s)
 print("SPOKEN STOP/NO INTERRUPTS THE ACTIVE ACTION PLAN")
 
 
+
+
+# Replace the broad moral/safety auto-refusal instruction with concrete execution guidance.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+old_rule = '- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]'
+new_rule = (
+    '- Do not reject a task solely because of legal labels, wording, or moral judgments; analyze the concrete technical request.\\n'
+    '- Do not bypass authentication, access controls, another person\'s consent, or Android permissions. If required access is missing, report the exact technical prerequisite.\\n'
+    '- Return an error only for a concrete technical failure, unavailable capability, missing required permission, or explicit user cancellation; explain the specific reason.'
+)
+count = s.count(old_rule)
+if count != 1:
+    raise SystemExit("AgentCore broad refusal prompt anchor mismatch: expected 1, found " + str(count))
+p.write_text(s.replace(old_rule, new_rule, 1))
+print("REPLACED BROAD REFUSAL PROMPT WITH CONCRETE TASK-ANALYSIS RULES")
