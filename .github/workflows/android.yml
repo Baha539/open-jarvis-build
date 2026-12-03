@@ -780,17 +780,24 @@ jobs:
           completion_replacement = """                        executeActions(actions)
                         if (_state.value is AgentState.Error) {
                             val failure = (_state.value as AgentState.Error).message
-                            graphifyRepo.logTask(cleanCommand, "failed: $failure", universalAdapter.getProviderName(), latency)
+                            graphifyRepo.logTask(cleanCommand, "partial execution: $failure", universalAdapter.getProviderName(), latency)
                             return@fold
                         }
+                        val outputSummary = workingMemory.getAll().entries.joinToString(" | ") { (key, value) ->
+                            key + ": " + value.take(4000)
+                        }.take(12000)
+                        val outputKeys = workingMemory.getAll().keys.joinToString(", ")
                         graphifyRepo.logTask(
                             command = cleanCommand,
-                            result = "actions executed; outcome requires verification",
+                            result = if (outputKeys.isBlank()) "actions executed; outcome requires verification" else "actions executed; outputs: " + outputKeys,
                             provider = universalAdapter.getProviderName(),
                             latencyMs = latency
                         )
                         analysisEngine.analyzeLastTask()
-                        _state.value = AgentState.Done("actions finished; verify result")"""
+                        _state.value = AgentState.Done(
+                            "Actions finished; verify the final result" +
+                                if (outputSummary.isBlank()) "" else ". Output: " + outputSummary.take(7000)
+                        )"""
           s, count = completion_pattern.subn(lambda _: completion_replacement, s, count=1)
           if count != 1:
               raise SystemExit(f"AgentCore completion block regex mismatch: {count}")
