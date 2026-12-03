@@ -355,7 +355,7 @@ if "override fun onResume()" not in s:
     private fun isAccessibilityServiceEnabled(): Boolean {''',"permission refresh lifecycle")
 permission_signature = "private fun isAccessibilityServiceEnabled(): Boolean"
 permission_start = s.find(permission_signature)
-permission_end = s.find("\\n    private fun ", permission_start + len(permission_signature))
+permission_end = s.find(chr(10) + "    private fun ", permission_start + len(permission_signature))
 if permission_start < 0 or permission_end < 0:
     raise SystemExit("MainActivity accessibility checker boundaries not found")
 permission_start = s.rfind("    ", 0, permission_start)
