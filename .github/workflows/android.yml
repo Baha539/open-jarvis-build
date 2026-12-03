@@ -526,6 +526,10 @@ jobs:
           s = s.replace("rule.lastTriggered = now", "rule.lastTriggered = now")
           p.write_text(s)
 
+
+          p = Path("source/app/src/main/java/com/openjarvis/watch/ScreenWatcher.kt")
+          s = p.read_text().replace("val lastTriggered: Long = 0", "var lastTriggered: Long = 0")
+          p.write_text(s)
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
