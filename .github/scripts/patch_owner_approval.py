@@ -347,6 +347,9 @@ if "override fun onResume()" not in s:
 '''    override fun onResume() {
         super.onResume()
         permissionRefresh++
+        if (Settings.canDrawOverlays(this) && isAccessibilityServiceEnabled()) {
+            OverlayService.start(this)
+        }
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {''',"permission refresh lifecycle")
