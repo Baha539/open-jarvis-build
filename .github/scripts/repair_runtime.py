@@ -982,6 +982,50 @@ s = s.replace("is AgentState.Error -> \"✗ $stepText\"\n                else ->
               "is AgentState.Error -> \"✗ $stepText\"\n                is AgentState.AwaitingConfirmation -> \"! approval needed\"\n                else -> \"\"")
 p.write_text(s)
 
+
+# Run the versioned Qwen3 setup workflow only when explicitly requested, then select it after a live API test.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+if "import com.openjarvis.llm.providers.CustomProvider" not in s:
+    s = s.replace("import com.openjarvis.bridge.TermuxRunner",
+                  "import com.openjarvis.bridge.TermuxRunner\nimport com.openjarvis.llm.providers.CustomProvider", 1)
+s = s.replace(
+    "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code",
+    "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code\n- If the user explicitly asks to set up Qwen3 on EC2, run: curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-autonomy-task-recovery/scripts/setup-qwen3-termux.sh | bash ; set timeout_ms to 900000 and outputKey to qwen3_setup",
+    1
+)
+old = '''                                      action.outputKey?.let { workingMemory.set(it, output) }
+                                      when {
+                                          result.errorCode != -1 -> "Termux internal error: " + result.errorMessage
+                                          result.exitCode != 0 -> "Termux command exited with code " + result.exitCode + ": " + output.take(1200)
+                                          else -> null
+                                      }'''
+new = '''                                      action.outputKey?.let { workingMemory.set(it, output) }
+                                      when {
+                                          result.errorCode != -1 -> "Termux internal error: " + result.errorMessage
+                                          result.exitCode != 0 -> "Termux command exited with code " + result.exitCode + ": " + output.take(1200)
+                                          command.contains("setup-qwen3-termux.sh") && output.contains("QWEN3_READY") -> {
+                                              val qwenTest = CustomProvider("http://127.0.0.1:8080/v1", "", "Qwen3-0.6B").testConnection()
+                                              if (qwenTest.isSuccess) {
+                                                  universalAdapter.saveSettings("Qwen 3 (EC2)", "http://127.0.0.1:8080/v1", "", "Qwen3-0.6B")
+                                                  null
+                                              } else {
+                                                  "Qwen3 tunnel is running, but the OpenAI-compatible API test failed: " + (qwenTest.exceptionOrNull()?.message ?: "unknown error")
+                                              }
+                                          }
+                                          else -> null
+                                      }'''
+if s.count(old) != 1:
+    raise SystemExit("Qwen3 auto-provider activation anchor mismatch")
+s = s.replace(old, new, 1)
+p.write_text(s)
+
+# Require confirmation for the explicit Qwen3 setup script as it changes the user's EC2 instance.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+s = s.replace("git push --force|sudo)", "git push --force|sudo|setup-qwen3)")
+p.write_text(s)
+
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
