@@ -935,11 +935,27 @@ jobs:
           # Executor action is inserted at the stable screenshot branch.
           # Include the exhaustive AgentState and Settings scope fixes.
           python3 .github/scripts/repair_runtime.py
-      - name: Enforce owner approval and mount command overlay
+      - name: Verify owner approval patch is present
         shell: bash
         run: |
           set -euo pipefail
-          python3 .github/scripts/patch_owner_approval.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path(".github/scripts/repair_runtime.py")
+          s = p.read_text()
+          required = [
+              "AgentState.AwaitingConfirmation",
+              "fun confirmPendingTask(confirmed: Boolean)",
+              "private fun requiresUserConfirmation(action: Action): Boolean",
+              'TextButton(onClick = { agentCore.confirmPendingTask(true) })',
+              'TextButton(onClick = { agentCore.confirmPendingTask(false) })',
+              "pendingConfirmationActions = actions",
+          ]
+          missing = [item for item in required if item not in s]
+          if missing:
+              raise SystemExit("Owner approval patch missing: " + ", ".join(missing))
+          print("OWNER_APPROVAL_PATCH_SOURCE_VERIFIED")
+          PY
 
       - name: Configure AndroidX, Gradle memory and Maven mirror
         working-directory: source
