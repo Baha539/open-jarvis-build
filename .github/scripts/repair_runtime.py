@@ -1029,6 +1029,31 @@ s = p.read_text()
 s = s.replace("git push --force|sudo)", "git push --force|sudo|setup-qwen3)")
 p.write_text(s)
 
+
+# Fail the patch rather than compiling a fake or half-wired provider test.
+p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+s = p.read_text()
+if "import kotlinx.coroutines.launch" not in s:
+    s = s.replace("package com.openjarvis.ui.settings",
+                  "package com.openjarvis.ui.settings\n\nimport kotlinx.coroutines.launch", 1)
+if "val testScope = rememberCoroutineScope()" not in s:
+    pattern = re.compile(r'(?m)^(\s*)var testState by remember \{ mutableStateOf<TestState>\(TestState\.Idle\) \}
+
+print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
+print("RUNTIME TASK EXECUTION PATCHES APPLIED")
+)
+    def add_test_scope(m):
+        indent = m.group(1)
+        return m.group(0) + "\n" + indent + "val context = androidx.compose.ui.platform.LocalContext.current\n" + indent + "val testScope = rememberCoroutineScope()"
+    s, n = pattern.subn(add_test_scope, s, count=1)
+    if n != 1:
+        raise SystemExit("SettingsScreen test scope insertion anchor mismatch")
+if "UniversalAdapter(context).testConnection()" not in s:
+    raise SystemExit("SettingsScreen real connection test was not wired")
+if "provider = selectedProvider" not in s:
+    raise SystemExit("SettingsScreen selected provider is not passed to test button")
+p.write_text(s)
+
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
