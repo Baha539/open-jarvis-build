@@ -55,10 +55,10 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
           s = p.read_text()
           s = s.replace("import com.openjarvis.llm.HttpClient\n", "")
-          first, sep, rest = s.partition("\\n")
-          if not sep or not first.lstrip("\\ufeff").startswith("package "):
+          first, sep, rest = s.partition("\n")
+          if not sep or not first.lstrip("\ufeff").startswith("package "):
               raise SystemExit("MCPClient.kt: package declaration not found on first line")
-          s = first + sep + "\\nimport okhttp3.MediaType.Companion.toMediaType\\nimport okhttp3.RequestBody.Companion.toRequestBody\\n" + rest
+          s = first + sep + "\nimport okhttp3.MediaType.Companion.toMediaType\nimport okhttp3.RequestBody.Companion.toRequestBody\n" + rest
           import re
           pattern = r'okhttp3\.RequestBody\.create\(\s*"application/json"\.toByteArray\(\)\.to okhttp3\.MediaType\.get\("application/json"\),\s*requestBody\s*\)'
           s, count = re.subn(pattern, 'requestBody.toRequestBody("application/json".toMediaType())', s)
