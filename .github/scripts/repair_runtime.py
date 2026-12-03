@@ -685,6 +685,51 @@ if s.count(run_anchor) != 1:
 s = s.replace(run_anchor, run_case, 1)
 p.write_text(s)
 
+
+# Do not report a failed/partial action plan as successful after executeActions returns.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+old_completion = '''                        executeActions(actions)
+                        
+                        graphifyRepo.logTask(
+                            cleanCommand = cleanCommand,
+                            result = "success",
+                            provider = universalAdapter.getProviderName(),
+                            latencyMs = latency
+                        )
+                        
+                        analysisEngine.analyzeLastTask()
+                        
+                        _state.value = AgentState.Done("done in LATENCYms")'''.replace("LATENCY", chr(36) + "{latency}")
+new_completion = '''                        executeActions(actions)
+                        val executionError = _state.value as? AgentState.Error
+                        if (executionError != null) {
+                            graphifyRepo.logTask(
+                                cleanCommand = cleanCommand,
+                                result = "partial execution: " + executionError.message,
+                                provider = universalAdapter.getProviderName(),
+                                latencyMs = latency
+                            )
+                            _state.value = AgentState.Error(executionError.message)
+                        } else {
+                            graphifyRepo.logTask(
+                                cleanCommand = cleanCommand,
+                                result = "success",
+                                provider = universalAdapter.getProviderName(),
+                                latencyMs = latency
+                            )
+                            analysisEngine.analyzeLastTask()
+                            _state.value = AgentState.Done("done in " + latency + "ms")
+                        }'''
+if s.count(old_completion) != 1:
+    raise SystemExit("AgentCore completion-state anchor mismatch")
+p.write_text(s.replace(old_completion, new_completion, 1))
+
+# Match the CLI's IPv4 loopback address explicitly.
+p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
+s = p.read_text().replace("InetAddress.getLoopbackAddress()", 'InetAddress.getByName("127.0.0.1")')
+p.write_text(s)
+
 print("TERMUX RUN_COMMAND AND OUTPUT CAPTURE CONNECTED")
 
 print("DASHBOARD COMMAND AND VOICE PATH CONNECTED")
