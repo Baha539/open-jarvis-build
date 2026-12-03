@@ -327,6 +327,55 @@ jobs:
           s, n = re.subn(r"\nclass GeminiProvider\([\s\S]*\Z", "", s)
           p.write_text(s)
 
+          # UI and platform API compatibility fixes.
+          p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+          s = p.read_text().replace("import androidx.compose.foundation.layout.fillMaxSize",
+                                    "import androidx.compose.foundation.layout.*")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
+          s = p.read_text()
+          s = s.replace("import androidx.compose.ui.draw.clip", "import androidx.compose.ui.draw.clip\\nimport androidx.compose.ui.draw.scale\\nimport androidx.compose.ui.graphics.graphicsLayer")
+          s = s.replace("import androidx.compose.ui.text.TextStyle", "import androidx.compose.ui.text.TextStyle\\nimport androidx.compose.ui.text.withStyle")
+          s = s.replace("Column(alpha = alpha)", "Column(modifier = Modifier.graphicsLayer(alpha = alpha))")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+          s = p.read_text().replace("import androidx.compose.ui.draw.clip",
+                                    "import androidx.compose.ui.draw.clip\\nimport androidx.compose.ui.graphics.graphicsLayer")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
+          s = p.read_text()
+          s = s.replace("import androidx.compose.foundation.gestures.detectTransformableState\\n", "")
+          s = s.replace("import androidx.compose.foundation.pointerInput\\n", "")
+          s = s.replace("import androidx.compose.ui.draw.clip", "import androidx.compose.ui.draw.clip\\nimport androidx.compose.ui.graphics.graphicsLayer")
+          s = s.replace("    var glowAlpha by remember { mutableFloatStateOf(0.15f) }\\n\\n    LaunchedEffect(Unit) {\\n        infiniteTransition.animateFloat(\\n            initialValue = 0.15f,\\n            targetValue = 0.45f,\\n            animationSpec = infiniteRepeatable(\\n                animation = tween(3000, easing = FastOutSlowInEasing),\\n                repeatMode = RepeatMode.Reverse\\n            )\\n        ) { glowAlpha = this }\\n    }",
+                        "    val glowAlpha by rememberInfiniteTransition(label = \"glow\").animateFloat(initialValue = 0.15f, targetValue = 0.45f, animationSpec = infiniteRepeatable(animation = tween(3000, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = \"glowAlpha\")")
+          s = s.replace("    Divider(", "    HorizontalDivider(")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/voice/VoiceManager.kt")
+          s = p.read_text()
+          if "import kotlinx.coroutines.cancel" not in s:
+              s = s.replace("import kotlinx.coroutines.", "import kotlinx.coroutines.cancel\\nimport kotlinx.coroutines.", 1)
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/vision/VisionModule.kt")
+          s = p.read_text().replace("confidence = block.confidence", "confidence = 1f").replace("confidence = line.confidence", "confidence = 1f")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/vision/ScreenshotCapture.kt")
+          s = p.read_text()
+          s = s.replace("surface.width,\\n                surface.height,\\n                surface.allocation,\\n                surface.allocation,",
+                        "imageReader?.width ?: 1,\\n                imageReader?.height ?: 1,\\n                context.resources.displayMetrics.densityDpi,\\n                PixelFormat.RGBA_8888,")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/tutorial/TutorialMode.kt")
+          s = p.read_text().replace("TutorialState.OFF", "TutorialState.Off")
+          s = s.replace("action.description ?: action.action", "action.action")
+          p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
