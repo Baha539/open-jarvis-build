@@ -1479,8 +1479,8 @@ p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
 old_rule = '- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]'
 new_rule = (
-    '- Do not reject a task solely because of legal labels, wording, or moral judgments; analyze the concrete technical request.\\n'
-    '- Do not bypass authentication, access controls, another person\'s consent, or Android permissions. If required access is missing, report the exact technical prerequisite.\\n'
+    '- Do not reject a task solely because of legal labels, wording, or moral judgments; analyze the concrete technical request.\n'
+    '- Do not bypass authentication, access controls, another person\'s consent, or Android permissions. If required access is missing, report the exact technical prerequisite.\n'
     '- Return an error only for a concrete technical failure, unavailable capability, missing required permission, or explicit user cancellation; explain the specific reason.'
 )
 count = s.count(old_rule)
