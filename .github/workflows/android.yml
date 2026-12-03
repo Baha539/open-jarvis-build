@@ -724,11 +724,11 @@ jobs:
           s = p.read_text()
           idx = s.rfind("    companion object {")
           if idx >= 0:
-              end = s.rfind("\\n}")
+              end = s.rfind("\n}")
               block = s[idx:end]
               block = block.replace("    companion object {", "", 1)
-              block = re.sub(r"\\n    \\}$", "", block)
-              s = s[:idx] + "    " + block.strip("\\n") + "\\n}" + s[end+2:]
+              block = re.sub(r"\n    \}$", "", block)
+              s = s[:idx] + "    " + block.strip("\n") + "\n}" + s[end+2:]
           p.write_text(s)
 
           print("KOTLIN PATCHES APPLIED")
