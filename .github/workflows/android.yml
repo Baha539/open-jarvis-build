@@ -784,7 +784,7 @@ jobs:
                             return@fold
                         }
                         graphifyRepo.logTask(
-                            cleanCommand = cleanCommand,
+                            command = cleanCommand,
                             result = "actions executed; outcome requires verification",
                             provider = universalAdapter.getProviderName(),
                             latencyMs = latency
