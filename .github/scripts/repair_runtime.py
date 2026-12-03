@@ -1328,3 +1328,61 @@ p.write_text(s)
 
 print("ANDROID DISPLAY SCREENSHOT CAPTURE CONNECTED (NO CAMERA)")
 print("SCREENSHOT IMAGE ROUTED TO MULTIMODAL PROVIDER / QWEN3")
+
+
+# Route spoken yes/no to the pending confirmation instead of starting a new task.
+# Keep hands-free recognition re-armed while the Jarvis activity is in the foreground.
+p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+s = p.read_text()
+old_voice = '''                LaunchedEffect(voiceState) {
+                    if (voiceState is VoiceState.Result) {
+                        val spokenCommand = (voiceState as VoiceState.Result).text
+                        if (spokenCommand.isNotBlank()) agentCore.executeTask(spokenCommand)
+                        voiceManager.resetState()
+                    }
+                }'''
+new_voice = '''                LaunchedEffect(voiceState) {
+                    if (voiceState is VoiceState.Result) {
+                        val spokenCommand = (voiceState as VoiceState.Result).text.trim()
+                        if (spokenCommand.isNotBlank()) {
+                            if (agentState is AgentState.AwaitingConfirmation) {
+                                when (spokenCommand.lowercase()) {
+                                    "да", "давай", "подтверждаю", "разрешаю", "выполняй",
+                                    "yes", "confirm", "approve", "continue" ->
+                                        agentCore.confirmPendingTask(true)
+                                    "нет", "не надо", "отмена", "отменяю", "стоп",
+                                    "no", "cancel", "deny", "stop" ->
+                                        agentCore.confirmPendingTask(false)
+                                    else -> voiceManager.speak("Ответь да или нет")
+                                }
+                            } else {
+                                agentCore.executeTask(spokenCommand)
+                            }
+                        }
+                        voiceManager.resetState()
+                        if (voiceManager.isVoiceEnabled()) {
+                            kotlinx.coroutines.delay(900)
+                            voiceManager.startListening()
+                        }
+                    }
+                }'''
+if s.count(old_voice) != 1:
+    raise SystemExit("Voice result routing anchor mismatch: expected exactly one existing handler")
+s = s.replace(old_voice, new_voice, 1)
+p.write_text(s)
+
+# Ordinary coordinate taps should not trigger a confirmation dialog on every interaction.
+# Confirmation remains for clearly high-impact actions identified by the action payload.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+old_coordinate_gate = '''        if (action.action == Action.TAP_COORDS) return true
+        if (action.action !in setOf(Action.TAP, Action.TYPE, Action.CLEAR_TYPE, Action.RUN_COMMAND)) return false'''
+new_coordinate_gate = '''        if (action.action !in setOf(Action.TAP, Action.TAP_COORDS, Action.TYPE, Action.CLEAR_TYPE, Action.RUN_COMMAND)) return false'''
+if s.count(old_coordinate_gate) != 1:
+    raise SystemExit("Confirmation action gate anchor mismatch")
+s = s.replace(old_coordinate_gate, new_coordinate_gate, 1)
+p.write_text(s)
+
+print("VOICE YES/NO CONFIRMATION ROUTING CONNECTED")
+print("FOREGROUND HANDS-FREE LISTENING RE-ARMED")
+print("ORDINARY COORDINATE TAPS NO LONGER REQUIRE CONFIRMATION")
