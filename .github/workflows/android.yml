@@ -753,20 +753,25 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            APK="source/app/build/outputs/apk/debug/app-debug.apk"
-            test -s "$APK"
+            cd "$GITHUB_WORKSPACE"
+            APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
+            if [ ! -s "$APK" ]; then
+              echo "APK_NOT_FOUND; workspace contents:"
+              pwd
+              find "$GITHUB_WORKSPACE" -maxdepth 7 -type f -name '*.apk' -print
+              exit 1
+            fi
             adb install -r "$APK"
             adb shell am force-stop com.openjarvis
             adb shell monkey -p com.openjarvis 1
             sleep 12
+            adb logcat -d -t 4000 > "$GITHUB_WORKSPACE/startup-logcat.txt"
             if ! adb shell pidof com.openjarvis >/dev/null; then
-              adb logcat -d -t 2500 > startup-logcat.txt
-              grep -n -A35 -B8 -E 'FATAL EXCEPTION|AndroidRuntime|Process: com.openjarvis' startup-logcat.txt | tail -n 180 || true
+              grep -n -A35 -B8 -E 'FATAL EXCEPTION|AndroidRuntime|Process: com.openjarvis' "$GITHUB_WORKSPACE/startup-logcat.txt" | tail -n 180 || true
               exit 1
             fi
-            adb logcat -d -t 2500 > startup-logcat.txt
-            if grep -q -E 'FATAL EXCEPTION.*com.openjarvis|Process: com.openjarvis.*\(pid [0-9]+, uid [0-9]+\).*died' startup-logcat.txt; then
-              grep -n -A35 -B8 -E 'FATAL EXCEPTION|AndroidRuntime|Process: com.openjarvis' startup-logcat.txt | tail -n 180 || true
+            if grep -q -E 'FATAL EXCEPTION.*com.openjarvis|Process: com.openjarvis.*\\(pid [0-9]+, uid [0-9]+\\).*died' "$GITHUB_WORKSPACE/startup-logcat.txt"; then
+              grep -n -A35 -B8 -E 'FATAL EXCEPTION|AndroidRuntime|Process: com.openjarvis' "$GITHUB_WORKSPACE/startup-logcat.txt" | tail -n 180 || true
               exit 1
             fi
             echo "ANDROID_STARTUP_TEST_PASSED"
