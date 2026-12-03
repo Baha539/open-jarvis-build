@@ -590,6 +590,44 @@ jobs:
           s = p.read_text().replace("HorizontalDivider(", "androidx.compose.material.Divider(")
           p.write_text(s)
 
+          # Resolve the six diagnostics from the last Kotlin compiler pass.
+          p = Path("source/app/src/main/java/com/openjarvis/builder/AppBuilderMode.kt")
+          s = p.read_text()
+          if "\nenum class Complexity" not in s:
+              s = s.replace("\ndata class AppSpec(", "\nenum class Complexity { SIMPLE, MEDIUM, COMPLEX }\n\ndata class AppSpec(", 1)
+          if "enum class Complexity" not in s:
+              s = s.replace("    sealed class BuildState {", "    enum class Complexity { SIMPLE, MEDIUM, COMPLEX }\n\n    sealed class BuildState {", 1)
+          s = s.replace("val complexity: Complexity", "val complexity: AppBuilderMode.Complexity")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
+          s = p.read_text()
+          s = s.replace("sbn.packageName in messagingApps", 'sbn.packageName in setOf("com.whatsapp", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.instagram.android", "com.facebook.orca", "org.telegram.messenger", "com.slack", "com.discord")')
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/local/ModelManager.kt")
+          s = p.read_text()
+          s = re.sub(r"_state\.value = ModelState\.Loading(?!\s*\()", "_state.value = ModelState.Loading(tier)", s, count=1)
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/mcp/MCPClient.kt")
+          s = p.read_text()
+          if "import okhttp3.MediaType.Companion.toMediaType" not in s:
+              s = s.replace("import okhttp3.Request\n", "import okhttp3.Request\nimport okhttp3.MediaType.Companion.toMediaType\nimport okhttp3.RequestBody.Companion.toRequestBody\n")
+          s = s.replace("toRequestBodyBody", "toRequestBody")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/onboarding/OnboardingActivity.kt")
+          s = p.read_text()
+          s = s.replace("lifecycleScope.launch {", "CoroutineScope(Dispatchers.Main).launch {")
+          if "import kotlinx.coroutines.CoroutineScope" not in s:
+              s = s.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay")
+          p.write_text(s)
+
+          p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
+          s = p.read_text().replace("HorizontalDivider(", "androidx.compose.material3.Divider(")
+          p.write_text(s)
+
           print("KOTLIN PATCHES APPLIED")
           PY
       - name: Configure AndroidX, Gradle memory and Maven mirror
