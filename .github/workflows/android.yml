@@ -25,11 +25,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
+
           SDK_DIR="$(dirname "$SDKMANAGER")"
           echo "$SDK_DIR" >> "$GITHUB_PATH"
+
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses
+          set -o pipefail
+
           "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-34" \
@@ -46,28 +52,36 @@ jobs:
 
       - name: Configure AndroidX
         working-directory: source
+        shell: bash
         run: |
+          set -euo pipefail
+
           touch gradle.properties
+
           if grep -q '^android.useAndroidX=' gradle.properties; then
             sed -i 's/^android.useAndroidX=.*/android.useAndroidX=true/' gradle.properties
           else
             echo 'android.useAndroidX=true' >> gradle.properties
           fi
+
           if grep -q '^android.enableJetifier=' gradle.properties; then
             sed -i 's/^android.enableJetifier=.*/android.enableJetifier=true/' gradle.properties
           else
             echo 'android.enableJetifier=true' >> gradle.properties
           fi
 
+          cat gradle.properties
+
       - name: Verify AndroidX configuration
         working-directory: source
         run: |
-          cat gradle.properties
           grep -q '^android.useAndroidX=true$' gradle.properties
+          echo "ANDROIDX CONFIGURATION OK"
 
       - name: Build APK
         working-directory: source
-        run: gradle --no-daemon assembleDebug
+        run: |
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -75,4 +89,5 @@ jobs:
           name: open-jarvis-debug-apk
           path: source/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
 
