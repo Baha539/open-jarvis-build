@@ -1011,7 +1011,7 @@ jobs:
             node = next((n for n in root.iter("node") if n.attrib.get("text") == "JARVIS"), None)
             if node is None:
                 raise SystemExit("Floating Jarvis pill is not present in the Android UI hierarchy")
-            bounds = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds", ""))
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
             if not bounds:
                 raise SystemExit("Jarvis pill has no clickable screen bounds")
             x1,y1,x2,y2 = map(int,bounds.groups())
