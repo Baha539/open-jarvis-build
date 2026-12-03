@@ -468,18 +468,22 @@ s = s.replace("                val agentState by agentCore.state.collectAsState(
                     }
                 }''', 1)
 s = s.replace("                if (!accessibilityEnabled || !overlayEnabled) {", "                if (!accessibilityEnabled) {", 1)
-old_dashboard_args = '''                        onStartOverlay = { startOverlayService() },
-              onOpenSettings = { openSettings() },
-              graphifyRepo = graphifyRepo,'''
-new_dashboard_args = '''                        onStartOverlay = { startOverlayService() },
-              onOpenSettings = { openSettings() },
-              onExecuteCommand = { agentCore.executeTask(it) },
-              onStartVoice = { requestVoicePermission() },
-              agentState = agentState,
-              graphifyRepo = graphifyRepo,'''
-if s.count(old_dashboard_args) != 1:
-    raise SystemExit("MainActivity DashboardScreen arguments anchor mismatch")
-s = s.replace(old_dashboard_args, new_dashboard_args, 1)
+dashboard_args_pattern = re.compile(
+    r'(?m)^(\s*)onStartOverlay = \{ startOverlayService\(\) \},\n\1onOpenSettings = \{ openSettings\(\) \},\n\1graphifyRepo = graphifyRepo,'
+)
+def add_dashboard_callbacks(match):
+    indent = match.group(1)
+    return (
+        indent + "onStartOverlay = { startOverlayService() },\n" +
+        indent + "onOpenSettings = { openSettings() },\n" +
+        indent + "onExecuteCommand = { agentCore.executeTask(it) },\n" +
+        indent + "onStartVoice = { requestVoicePermission() },\n" +
+        indent + "agentState = agentState,\n" +
+        indent + "graphifyRepo = graphifyRepo,"
+    )
+s, count = dashboard_args_pattern.subn(add_dashboard_callbacks, s, count=1)
+if count != 1:
+    raise SystemExit("MainActivity DashboardScreen arguments regex mismatch")
 s = s.replace("    private fun startOverlayService() {\n        startService(Intent(this, OverlayService::class.java))\n        Toast.makeText(this, \"Jarvis is active\", Toast.LENGTH_SHORT).show()\n    }", '''    private fun requestVoicePermission() {
     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
         beginVoiceListening()
