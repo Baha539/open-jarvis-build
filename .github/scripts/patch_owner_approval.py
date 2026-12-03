@@ -376,11 +376,16 @@ allowed_field = '''    private val allowedUids = buildSet {
         try { add(context.packageManager.getApplicationInfo("com.termux", 0).uid) } catch (_: Exception) { }
     }
 '''
-field_match = re.search(r'(?ms)^    private val allowedUids = .*?^    \)\n', s, count=1)
-if field_match:
-    s = s[:field_match.start()] + allowed_field + s[field_match.end():]
-else:
-    s = s.replace("    private fun isAuthorized", allowed_field + "    private fun isAuthorized", 1)
+field_start = s.find("    private val allowedUids =")
+if field_start >= 0:
+    field_end = s.find("\n    )", field_start)
+    if field_end >= 0:
+        field_end = s.find("\n", field_end + 1)
+        s = s[:field_start] + s[field_end + 1:]
+    else:
+        field_end = s.find("\n", field_start)
+        s = s[:field_start] + s[field_end + 1:]
+s = s.replace("    private fun isAuthorized", allowed_field + "    private fun isAuthorized", 1)
 s=re.sub(r'(?ms)^    private fun isAuthorized\(\): Boolean \{.*?^    \}\n', '''    private fun isAuthorized(client: LocalSocket): Boolean {
         return try { client.peerCredentials.uid in allowedUids } catch (_: Exception) { false }
     }
