@@ -935,6 +935,11 @@ jobs:
           # Executor action is inserted at the stable screenshot branch.
           # Include the exhaustive AgentState and Settings scope fixes.
           python3 .github/scripts/repair_runtime.py
+      - name: Enforce owner approval and mount command overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/patch_owner_approval.py
 
       - name: Configure AndroidX, Gradle memory and Maven mirror
         working-directory: source
