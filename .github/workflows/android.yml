@@ -401,7 +401,6 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
           s = p.read_text()
           s = s.replace("graphifyRepo?.logNotification(\n                    \"${parsed.packageName}: ${parsed.title}\"\n                )", "Unit")
-                     lambda m: "\n    private val messagingApps = listOf(" + m.group(1) + "\n        )\n}", s, count=1)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/builder/AppBuilderMode.kt")
@@ -490,11 +489,6 @@ jobs:
           p.write_text(s)
 
           # Fix remaining Kotlin model and API mismatches.
-          p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
-          s = p.read_text()
-          pattern = r"\n    companion object \{\n        private val messagingApps = listOf\(([\s\S]*?)\n        \}\n\}"
-          s, n = re.subn(pattern, lambda m: "\n    private val messagingApps = listOf(" + m.group(1) + "\n    )\n}", s, count=1)
-          p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/skills/SkillEngine.kt")
           s = p.read_text()
