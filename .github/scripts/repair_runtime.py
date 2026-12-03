@@ -651,7 +651,13 @@ if "com.termux.permission.RUN_COMMAND" not in ms:
     )
 if "<queries>" not in ms:
     ms = ms.replace("    <application",
-        '    <queries>\n        <package android:name="com.termux" />\n    </queries>\n\n    <application', 1)
+        '    <queries>\\n        <package android:name="com.termux" />\\n        <intent>\\n            <action android:name="android.intent.action.MAIN" />\\n            <category android:name="android.intent.category.LAUNCHER" />\\n        </intent>\\n    </queries>\\n\\n    <application', 1)
+elif 'android.intent.category.LAUNCHER' not in ms:
+    ms = ms.replace(
+        '<package android:name="com.termux" />',
+        '<package android:name="com.termux" />\\n        <intent>\\n            <action android:name="android.intent.action.MAIN" />\\n            <category android:name="android.intent.category.LAUNCHER" />\\n        </intent>',
+        1
+    )
 if ".bridge.TermuxResultService" not in ms:
     ms = ms.replace("    </application>",
         '        <service android:name=".bridge.TermuxResultService" android:exported="false" />\n\n    </application>', 1)
