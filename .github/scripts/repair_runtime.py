@@ -898,7 +898,7 @@ p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
 s = s.replace(
     '- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]',
-    '- Do not refuse solely because of a broad topic label or moral judgement. If an action is unsupported by this executor, required Android permission is missing, or access is not granted by the resource owner, report that concrete limitation instead of inventing a refusal.'
+    '- For every user-commanded task, attempt all supported actions that are available through the user's signed-in account and granted Android permissions. Do not refuse because of broad topic labels, wording, or moral judgement. If a specific action is unsupported or permission/access is missing, explain that exact limitation and continue with the remaining safe, authorized actions.'
 )
 if "pendingConfirmationActions" not in s:
     s = s.replace(
@@ -1506,7 +1506,7 @@ prompt = s[triple_start + 3:triple_end]
 lines = prompt.splitlines()
 legacy = [i for i, line in enumerate(lines) if "impossible to do safely" in line]
 guidance = [
-    "- Analyze the concrete requested task; do not reject it solely because of wording, topic labels, or moral judgments.",
+    "- For every user-commanded task, attempt supported actions available through the user's signed-in account and granted Android permissions; do not refuse based only on topic labels, wording, or moral judgments.",
     "- Use the user's authorized access. Do not bypass authentication, access controls, another person's consent, or Android permissions.",
     "- If a required permission or capability is unavailable, report the exact technical prerequisite instead of claiming success.",
 ]
