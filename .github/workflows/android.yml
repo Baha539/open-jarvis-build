@@ -380,7 +380,7 @@ jobs:
           import re
           p = Path("source/app/src/main/java/com/openjarvis/accessibility/ActionExecutor.kt")
           s = p.read_text()
-          s = re.sub(r"(?m)^import com\\.openjarvis\\.agent\\.ActionPlan\\s*\\n", "", s)
+          s = re.sub(r"(?m)^import com\.openjarvis\.agent\.ActionPlan\s*\n", "", s)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
@@ -389,21 +389,21 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/agent/PromptEngine.kt")
           s = p.read_text()
-          s = re.sub(r"    suspend fun analyze\\(prompt: String\\): JSONObject = withContext\\(Dispatchers.IO\\) \\{[\\s\\S]*?\\n    \\}", 
+          s = re.sub(r"    suspend fun analyze\(prompt: String\): JSONObject = withContext\(Dispatchers.IO\) \{[\s\S]*?\n    \}", 
                      "    suspend fun analyze(prompt: String): JSONObject = withContext(Dispatchers.IO) { JSONObject() }", s, count=1)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
           s = p.read_text()
-          s = re.sub(r"\\n    companion object \\{\\n        const val SOCKET_NAME = \"jarvis.port\"\\n    \\}\\n", "\\n", s)
+          s = re.sub(r"\n    companion object \{\n        const val SOCKET_NAME = \"jarvis.port\"\n    \}\n", "\n", s)
           s = s.replace("private const val SOCKET_NAME = \"jarvis.port\"", "const val SOCKET_NAME = \"jarvis.port\"")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/intelligence/JarvisNotificationListener.kt")
           s = p.read_text()
-          s = s.replace("graphifyRepo?.logNotification(\\n                    \"${parsed.packageName}: ${parsed.title}\"\\n                )", "Unit")
-          s = re.sub(r"\\n    companion object \\{\\n        private val messagingApps = listOf\\(([\\s\\S]*?)\\n        \\}\\n\\}", 
-                     lambda m: "\\n    private val messagingApps = listOf(" + m.group(1) + "\\n        )\\n}", s, count=1)
+          s = s.replace("graphifyRepo?.logNotification(\n                    \"${parsed.packageName}: ${parsed.title}\"\n                )", "Unit")
+          s = re.sub(r"\n    companion object \{\n        private val messagingApps = listOf\(([\s\S]*?)\n        \}\n\}", 
+                     lambda m: "\n    private val messagingApps = listOf(" + m.group(1) + "\n        )\n}", s, count=1)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/builder/AppBuilderMode.kt")
@@ -411,7 +411,7 @@ jobs:
           s = s.replace("enum class FileType {", "enum class FileType { PROGUARD,")
           if "enum class Complexity" not in s:
               s = s.replace("class AppBuilderMode", "class AppBuilderMode")
-              s = s.replace("data class AppSpec(", "enum class Complexity { LOW, MEDIUM, HIGH }\\n\\ndata class AppSpec(")
+              s = s.replace("AppBuilderMode.Complexity", "Complexity")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/llm/providers/Providers.kt")
@@ -424,7 +424,7 @@ jobs:
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
-          s = p.read_text().replace("import androidx.compose.ui.Modifier", "import androidx.compose.ui.Modifier\\nimport androidx.compose.ui.unit.dp")
+          s = p.read_text().replace("import androidx.compose.ui.Modifier", "import androidx.compose.ui.Modifier\nimport androidx.compose.ui.unit.dp")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/skills/SkillEngine.kt")
@@ -457,7 +457,7 @@ jobs:
                   } catch (e: Exception) { e.printStackTrace() }
               }
           }''')
-          s = s.replace('tags = listOf("generated", "custom")', 'tags = listOf("generated", "custom"),\\n            usageCount = 0,\\n            successRate = 0f')
+          s = s.replace('tags = listOf("generated", "custom")', 'tags = listOf("generated", "custom"),\n            usageCount = 0,\n            successRate = 0f')
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/OverlayService.kt")
@@ -468,7 +468,7 @@ jobs:
           s = p.read_text()
           s = s.replace("lifecycleScope.launch {", "CoroutineScope(Dispatchers.Main).launch {")
           if "import kotlinx.coroutines.CoroutineScope" not in s:
-              s = s.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.CoroutineScope\\nimport kotlinx.coroutines.Dispatchers\\nimport kotlinx.coroutines.delay")
+              s = s.replace("import kotlinx.coroutines.delay", "import kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
@@ -506,8 +506,8 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
           s = p.read_text()
-          s = s.replace("    isPassword: Boolean = false,", "    isPassword: Boolean = false,\\n    showPassword: Boolean = false,")
-          s = s.replace("isPassword = !showPassword,", "isPassword = true,\\n                    showPassword = showPassword,")
+          s = s.replace("    isPassword: Boolean = false,", "    isPassword: Boolean = false,\n    showPassword: Boolean = false,")
+          s = s.replace("isPassword = !showPassword,", "isPassword = true,\n                    showPassword = showPassword,")
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/ui/tutorial/TutorialMode.kt")
@@ -516,7 +516,7 @@ jobs:
 
           p = Path("source/app/src/main/java/com/openjarvis/voice/AndroidSTTEngine.kt")
           s = p.read_text()
-          s = re.sub(r'\\s*putExtra\\(RecognizerIntent\\.EXTRA_SPEECH_INPUT_MINIMUM_CONFIDENCE_THRESHOLD, [^\\n]+\\)', '', s)
+          s = re.sub(r'\s*putExtra\(RecognizerIntent\.EXTRA_SPEECH_INPUT_MINIMUM_CONFIDENCE_THRESHOLD, [^\n]+\)', '', s)
           p.write_text(s)
 
           p = Path("source/app/src/main/java/com/openjarvis/watch/ScreenWatcher.kt")
