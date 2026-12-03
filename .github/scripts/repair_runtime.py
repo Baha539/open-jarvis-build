@@ -898,7 +898,7 @@ p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
 s = s.replace(
     '- If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]',
-    '- For every user-commanded task, attempt all supported actions that are available through the user's signed-in account and granted Android permissions. Do not refuse because of broad topic labels, wording, or moral judgement. If a specific action is unsupported or permission/access is missing, explain that exact limitation and continue with the remaining safe, authorized actions.'
+    "- For every user-commanded task, attempt all supported actions available through the user's signed-in account and granted Android permissions. Do not refuse because of broad topic labels, wording, or moral judgment. If a specific action is unsupported or permission/access is missing, report that exact limitation and continue with remaining supported actions."
 )
 if "pendingConfirmationActions" not in s:
     s = s.replace(
