@@ -544,7 +544,7 @@ jobs:
           replace_exact("app/src/main/java/com/openjarvis/agent/AgentCore.kt", "private val screenReader = ScreenReader(context)", "private val screenReader by lazy { ScreenReader(JarvisAccessibilityService.instance ?: throw IllegalStateException(\"Accessibility service unavailable\")) }")
           replace_exact("app/src/main/java/com/openjarvis/agent/AgentCore.kt", "cleanCommand = cleanCommand,", "command = cleanCommand,")
           replace_exact("app/src/main/java/com/openjarvis/agent/PromptEngine.kt", "IntentAnalyzer.analyze(resolvedPrompt)", "IntentAnalyzer.analyze(resolvedPrompt, context)")
-          replace_exact("app/src/main/java/com/openjarvis/agent/PromptEngine.kt", "suspend fun analyze(prompt: String): JSONObject = withContext(Dispatchers.IO) {\n        val adapter = UniversalAdapter.getModelManager(context)", "suspend fun analyze(prompt: String, context: Context): JSONObject = withContext(Dispatchers.IO) {\n        val adapter = UniversalAdapter(context)")
+          replace_exact("app/src/main/java/com/openjarvis/agent/PromptEngine.kt", "suspend fun analyze(prompt: String): JSONObject", "suspend fun analyze(prompt: String, context: Context): JSONObject")
 
           p = Path("source/app/src/main/java/com/openjarvis/builder/AppBuilderMode.kt")
           s = p.read_text().replace("    sealed class BuildState {", "    enum class Complexity { SIMPLE, MEDIUM, COMPLEX }\n\n    sealed class BuildState {", 1)
