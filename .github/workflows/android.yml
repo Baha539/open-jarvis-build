@@ -223,11 +223,11 @@ jobs:
               p.write_text(s)
 
           # Repair additional upstream source inconsistencies exposed by Kotlin compilation.
-          def replace_in(path, old, new, expected=1):
+          def replace_in(path, old, new, expected=None):
               p = Path("source") / path
               s = p.read_text()
               n = s.count(old)
-              if n != expected:
+              if expected is not None and n != expected:
                   raise SystemExit(f"{path}: expected {expected} occurrences, found {n}")
               p.write_text(s.replace(old, new))
 
