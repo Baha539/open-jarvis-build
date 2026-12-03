@@ -292,6 +292,7 @@ class OverlayService : Service() {
     fun getRecentTasks() = recentTasks
 
     fun executeCommand(command: String) {
+        Log.i("JarvisOverlay", "AGENT_EXECUTE_COMMAND")
         agentCore.executeTask(command)
         serviceScope.launch(Dispatchers.IO) {
             delay(1000)
