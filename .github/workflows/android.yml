@@ -1145,7 +1145,91 @@ jobs:
               }
           }
           ''')
-          PY
+          # Upstream AnalysisEngineTest used Compose LocalContext from a plain JVM test
+          # and an illegal backtick identifier. Run it under Robolectric instead.
+          python3 - <<'PYTEST'
+          from pathlib import Path
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          deps = [
+              "    testImplementation 'org.robolectric:robolectric:4.11.1'",
+              "    testImplementation 'androidx.test:core:1.5.0'",
+          ]
+          for dep in deps:
+              if dep not in s:
+                  anchor = "    testImplementation 'junit:junit:4.13.2'"
+                  if anchor not in s:
+                      raise SystemExit("missing JUnit dependency anchor")
+                  s = s.replace(anchor, anchor + "\\n" + dep, 1)
+          p.write_text(s)
+
+          test = Path("app/src/test/java/com/openjarvis/graphify/AnalysisEngineTest.kt")
+          test.write_text("""package com.openjarvis.graphify
+
+          import androidx.test.core.app.ApplicationProvider
+          import android.content.Context
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.test.runTest
+          import org.junit.Assert.*
+          import org.junit.Test
+          import org.junit.runner.RunWith
+          import org.robolectric.RobolectricTestRunner
+
+          @RunWith(RobolectricTestRunner::class)
+          class AnalysisEngineTest {
+              private fun testContext(): Context =
+                  ApplicationProvider.getApplicationContext()
+
+              @Test
+              fun repeatedSequencesCreatePatternWithPositiveConfidence() = runTest {
+                  val context = testContext()
+                  val engine = AnalysisEngine(context)
+                  val repo = GraphifyRepository(context)
+                  val now = System.currentTimeMillis()
+
+                  repeat(3) {
+                      repo.logTask("open whatsapp", "success", "groq", 500)
+                      repo.logTask("call john", "success", "groq", 500)
+                  }
+                  engine.analyzeLastTask()
+                  val patterns = repo.getActivePatterns(now - 7L * 24 * 60 * 60 * 1000, 0.3f)
+                  assertTrue("Expected a detected pattern", patterns.isNotEmpty())
+                  assertTrue("Pattern confidence must be positive",
+                      patterns.any { it.confidence > 0f })
+              }
+
+              @Test
+              fun stalePatternConfidenceDecays() = runTest {
+                  val context = testContext()
+                  val engine = AnalysisEngine(context)
+                  val repo = GraphifyRepository(context)
+                  val stale = System.currentTimeMillis() - 10L * 24 * 60 * 60 * 1000
+
+                  repo.insertPattern(com.openjarvis.graphify.nodes.PatternNode(
+                      sequenceHash = "abc123", sequenceString = "test seq",
+                      occurrenceCount = 3, lastSeen = stale, confidence = 0.9f,
+                      timeOfDayMask = 0, dayOfWeekMask = 0
+                  ))
+                  engine.decayAllPatterns()
+                  val found = repo.getActivePatterns(
+                      System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000, 0.1f
+                  ).find { it.sequenceHash == "abc123" }
+                  assertNotNull("Pattern should remain after decay", found)
+                  assertTrue("Confidence should decay", found!!.confidence < 0.9f)
+              }
+
+              @Test
+              fun contactLookupFindsExactName() = runTest {
+                  val repo = GraphifyRepository(testContext())
+                  repo.insertContact(com.openjarvis.graphify.nodes.ContactNode(
+                      name = "John Doe", phoneNumber = "+1234567890",
+                      lastContacted = System.currentTimeMillis(), contactCount = 5
+                  ))
+                  assertNotNull(repo.findContactByName("John Doe"))
+              }
+          }
+          """)
+          PYTEST
       - name: Run unit tests and Android lint
         working-directory: source
         shell: bash
