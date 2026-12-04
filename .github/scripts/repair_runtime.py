@@ -747,9 +747,9 @@ run_case = '''                    Action.RUN_COMMAND -> {
                             val result = TermuxRunner.run(context, command, commandTimeout)
                             val output = buildString {
                                 if (result.stdout.isNotBlank()) append(result.stdout)
-                                if (result.stderr.isNotBlank()) append("\\nSTDERR:\\n").append(result.stderr)
-                                append("\\nexit_code=").append(result.exitCode)
-                                if (result.errorMessage.isNotBlank()) append("\\ntermux_error=").append(result.errorMessage)
+                                if (result.stderr.isNotBlank()) append("\nSTDERR:\n").append(result.stderr)
+                                append("\nexit_code=").append(result.exitCode)
+                                if (result.errorMessage.isNotBlank()) append("\ntermux_error=").append(result.errorMessage)
                             }.take(12000)
                             action.outputKey?.let { workingMemory.set(it, output) }
                             when {
@@ -975,22 +975,22 @@ preflight = '''                        // ERROR steps are shown in the plan and 
                             val plan = actions.mapIndexed { index, action ->
                                 buildString {
                                     append("${index + 1}. ${action.action}")
-                                    action.packageName?.let { append("\\n  package: ").append(it) }
-                                    action.label?.let { append("\\n  app: ").append(it) }
-                                    action.text?.let { append("\\n  target: ").append(it) }
-                                    action.value?.let { append("\\n  value/command: ").append(it) }
-                                    action.prompt?.let { append("\\n  prompt: ").append(it) }
-                                    action.hint?.let { append("\\n  hint: ").append(it) }
-                                    action.direction?.let { append("\\n  direction: ").append(it) }
-                                    action.distance?.let { append("\\n  distance: ").append(it) }
-                                    if (action.x != null || action.y != null) append("\\n  coordinates: ").append(action.x).append(", ").append(action.y)
-                                    action.outputKey?.let { append("\\n  output: ").append(it) }
-                                    action.message?.let { append("\\n  message: ").append(it) }
-                                    if (action.timeoutMs != 3000L) append("\\n  timeout_ms: ").append(action.timeoutMs)
+                                    action.packageName?.let { append("\n  package: ").append(it) }
+                                    action.label?.let { append("\n  app: ").append(it) }
+                                    action.text?.let { append("\n  target: ").append(it) }
+                                    action.value?.let { append("\n  value/command: ").append(it) }
+                                    action.prompt?.let { append("\n  prompt: ").append(it) }
+                                    action.hint?.let { append("\n  hint: ").append(it) }
+                                    action.direction?.let { append("\n  direction: ").append(it) }
+                                    action.distance?.let { append("\n  distance: ").append(it) }
+                                    if (action.x != null || action.y != null) append("\n  coordinates: ").append(action.x).append(", ").append(action.y)
+                                    action.outputKey?.let { append("\n  output: ").append(it) }
+                                    action.message?.let { append("\n  message: ").append(it) }
+                                    if (action.timeoutMs != 3000L) append("\n  timeout_ms: ").append(action.timeoutMs)
                                 }
-                            }.joinToString("\\n\\n")
+                            }.joinToString("\n\n")
                             _state.value = AgentState.AwaitingConfirmation(
-                                "Task: " + cleanCommand + "\\n\\nReview the complete action plan before Jarvis does anything:\\n" + plan + "\\n\\nAllow this task once?"
+                                "Task: " + cleanCommand + "\n\nReview the complete action plan before Jarvis does anything:\n" + plan + "\n\nAllow this task once?"
                             )
                             return@fold
                         }
@@ -1837,7 +1837,7 @@ s = p.read_text()
 if "private val permissionRevision = mutableIntStateOf(0)" not in s:
     s = s.replace(
         "import androidx.activity.ComponentActivity",
-        "import androidx.activity.ComponentActivity\\nimport androidx.compose.runtime.mutableIntStateOf",
+        "import androidx.activity.ComponentActivity\nimport androidx.compose.runtime.mutableIntStateOf",
         1
     )
     class_anchor = "class MainActivity : ComponentActivity() {"
@@ -1856,8 +1856,8 @@ if "private val permissionRevision = mutableIntStateOf(0)" not in s:
         1
     )
     s = s.replace(
-        "                val accessibilityEnabled = isAccessibilityServiceEnabled()\\n                val overlayEnabled = Settings.canDrawOverlays(this)",
-        "                val permissionRevisionValue = permissionRevision.intValue\\n                val accessibilityEnabled = remember(permissionRevisionValue) { isAccessibilityServiceEnabled() }\\n                val overlayEnabled = remember(permissionRevisionValue) { Settings.canDrawOverlays(this) }",
+        "                val accessibilityEnabled = isAccessibilityServiceEnabled()\n                val overlayEnabled = Settings.canDrawOverlays(this)",
+        "                val permissionRevisionValue = permissionRevision.intValue\n                val accessibilityEnabled = remember(permissionRevisionValue) { isAccessibilityServiceEnabled() }\n                val overlayEnabled = remember(permissionRevisionValue) { Settings.canDrawOverlays(this) }",
         1
     )
     if "val permissionRevisionValue = permissionRevision.intValue" not in s:
