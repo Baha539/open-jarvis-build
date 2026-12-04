@@ -372,14 +372,14 @@ permission_check_replacement = '''    private fun isAccessibilityServiceEnabled(
 s = s[:permission_start] + permission_check_replacement + s[permission_end:]
 
 
-permission_plain = "                val accessibilityEnabled = isAccessibilityServiceEnabled()\\n                val overlayEnabled = Settings.canDrawOverlays(this)"
-permission_refreshed = "                val accessibilityEnabled = remember(permissionRefresh) { isAccessibilityServiceEnabled() }\\n                val overlayEnabled = remember(permissionRefresh) { Settings.canDrawOverlays(this) }"
+permission_plain = "                val accessibilityEnabled = isAccessibilityServiceEnabled()" + "\\n" + "                val overlayEnabled = Settings.canDrawOverlays(this)"
+permission_refreshed = "                val accessibilityEnabled = remember(permissionRefresh) { isAccessibilityServiceEnabled() }" + "\\n" + "                val overlayEnabled = remember(permissionRefresh) { Settings.canDrawOverlays(this) }"
 if permission_plain in s:
     s = once(s, permission_plain, permission_refreshed, "permission state recomposition")
-elif s.count(permission_refreshed) == 1:
-    pass  # repair_runtime.py already applied the same permission refresh patch
+elif permission_refreshed in s:
+    pass  # repair_runtime.py already applied the permission refresh patch
 else:
-    raise SystemExit("permission state recomposition: expected original or already-patched anchor")
+    raise SystemExit("permission state recomposition: source is neither original nor already patched")
 p.write_text(s)
 
 p,s=read("bridge/SocketServer.kt")
