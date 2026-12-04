@@ -652,7 +652,7 @@ svc_path.write_text(svc)
 # The dashboard control toggles the whole Jarvis runtime, not only an overlay.
 activity_path = ROOT/"ui/MainActivity.kt"
 activity = activity_path.read_text()
-start_pattern = re.compile(r'(?ms)^    private fun startOverlayService\(\) \{.*?^    \}')
+start_pattern = re.compile(r'(?ms)^[ \t]*private fun startOverlayService\(\) \{.*?(?=^[ \t]*(?:private fun|override fun|public fun|protected fun)|\Z)')
 start_replacement = """    private fun startOverlayService() {
         if (OverlayService.isRunning) {
             OverlayService.stop(this)
@@ -666,7 +666,7 @@ activity, start_count = start_pattern.subn(lambda _: start_replacement, activity
 if start_count != 1:
     raise SystemExit(f"MainActivity runtime toggle method mismatch: {start_count}")
 
-begin_pattern = re.compile(r'(?ms)^    private fun beginVoiceListening\(\) \{.*?^    \}')
+begin_pattern = re.compile(r'(?ms)^[ \t]*private fun beginVoiceListening\(\) \{.*?(?=^[ \t]*(?:private fun|override fun|public fun|protected fun)|\Z)')
 begin_replacement = """    private fun beginVoiceListening() {
         getSharedPreferences("jarvis_runtime", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
         OverlayService.start(this)
