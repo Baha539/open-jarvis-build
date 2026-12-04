@@ -1234,7 +1234,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          set +e
           gradle --no-daemon --max-workers=2 testDebugUnitTest lintDebug
+          BUILD_STATUS=$?
+          set -e
+          REPORT="app/build/reports/lint-results-debug.txt"
+          if [[ -f "$REPORT" ]]; then
+            echo "=== COMPLETE ANDROID LINT REPORT ==="
+            cat "$REPORT"
+          fi
+          exit "$BUILD_STATUS"
       - name: Upload unit-test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
