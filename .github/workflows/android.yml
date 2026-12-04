@@ -1081,11 +1081,11 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
+          import textwrap
 
           p = Path("app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
           s = p.read_text()
-          methods = {
-              "parseRequest": """    internal fun parseRequest(line: String): Pair<String, String>? {
+          helpers = r'''    internal fun parseRequest(line: String): Pair<String, String>? {
                   return try {
                       val json = org.json.JSONObject(line)
                       val cmd = json.optString("cmd", "")
@@ -1094,40 +1094,42 @@ jobs:
                   } catch (_: Exception) {
                       null
                   }
-              }""",
-              "createErrorResponse": """    internal fun createErrorResponse(requestId: String, error: String): String =
-                  """ + '"""' + """{"requestId":"$requestId","status":"error","result":"$error"}""" + '"""' + """,
-              "escapeJson": """    internal fun escapeJson(s: String): String =
-                  s.replace("\\\\", "\\\\\\\\")
-                   .replace("\\\"", "\\\\\\"")
+              }
+
+              internal fun createErrorResponse(requestId: String, error: String): String =
+                  """ + '"""' + """{"requestId":"$requestId","status":"error","result":"$error"}""" + '"""' + r'''
+
+              internal fun escapeJson(s: String): String =
+                  s.replace("\\", "\\\\")
+                   .replace("\\"", "\\\"")
                    .replace("\\n", "\\\\n")
                    .replace("\\r", "\\\\r")
-                   .replace("\\t", "\\\\t")"""
-          }
-          for name in methods:
-              pattern = rf"    private fun {name}\\([^{{]*\\{{[\\s\\S]*?^    \\}}"
-              s, n = re.subn(pattern, "", s, count=1, flags=re.M)
-              if n != 1:
-                  raise SystemExit(f"SocketServer.kt: expected one {name} method, found {n}")
+                   .replace("\\t", "\\\\t")'''
+          for name in ("parseRequest", "createErrorResponse", "escapeJson"):
+              pattern = rf"    private fun {name}\([^{{]*\{{[\s\S]*?^    \}}"
+              s, count = re.subn(pattern, "", s, count=1, flags=re.M)
+              if count != 1:
+                  raise SystemExit(f"SocketServer.kt: expected one {name} method, found {count}")
           anchor = '        const val SOCKET_NAME = "jarvis.port"'
           if s.count(anchor) != 1:
               raise SystemExit("SocketServer.kt: companion anchor mismatch")
-          s = s.replace(anchor, anchor + "\\n\\n" + "\\n\\n".join(methods.values()))
+          s = s.replace(anchor, anchor + "\n\n" + helpers)
           p.write_text(s)
 
           test = Path("app/src/test/java/com/openjarvis/bridge/SocketServerTest.kt")
-          test.write_text("""package com.openjarvis.bridge
+          test.write_text(textwrap.dedent(r'''          package com.openjarvis.bridge
 
           import org.junit.Assert.*
           import org.junit.Test
 
           class SocketServerTest {
               @Test fun validRequestParsesCommandAndId() {
-                  assertEquals("abc123" to "open chrome", SocketServer.parseRequest(""" + '"""' + """{"cmd":"open chrome","requestId":"abc123"}""" + '"""' + """))
+                  assertEquals("abc123" to "open chrome",
+                      SocketServer.parseRequest("{\\"cmd\\":\\"open chrome\\",\\"requestId\\":\\"abc123\\"}"))
               }
 
               @Test fun missingCommandIsRejected() {
-                  assertNull(SocketServer.parseRequest(""" + '"""' + """{"requestId":"abc123"}""" + '"""' + """))
+                  assertNull(SocketServer.parseRequest("{\\"requestId\\":\\"abc123\\"}"))
               }
 
               @Test fun malformedJsonIsRejected() {
@@ -1137,11 +1139,11 @@ jobs:
               }
 
               @Test fun missingRequestIdDefaultsToEmptyString() {
-                  assertEquals("" to "status", SocketServer.parseRequest(""" + '"""' + """{"cmd":"status"}""" + '"""' + """))
+                  assertEquals("" to "status", SocketServer.parseRequest("{\\"cmd\\":\\"status\\"}"))
               }
 
               @Test fun jsonEscapingHandlesControlCharacters() {
-                  val escaped = SocketServer.escapeJson("hello\\nworld\\\"test\\tvalue")
+                  val escaped = SocketServer.escapeJson("hello\\nworld\\\\"test\\tvalue")
                   assertTrue(escaped.contains("\\\\n"))
                   assertTrue(escaped.contains("\\\\\""))
                   assertTrue(escaped.contains("\\\\t"))
@@ -1153,7 +1155,7 @@ jobs:
                   assertTrue(response.contains("test error"))
               }
           }
-          """.replace("\\n          ", "\\n"))
+          '''))
           PY
       - name: Run unit tests and Android lint
         working-directory: source
