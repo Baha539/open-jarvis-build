@@ -56,11 +56,11 @@ adb pull /sdcard/jarvis-home-ui.xml "$GITHUB_WORKSPACE/jarvis-home-ui.xml" >/dev
 python3 - <<'PY'
 import xml.etree.ElementTree as ET
 root = ET.parse("jarvis-home-ui.xml").getroot()
-target = "Start Jarvis / Termux bridge"
+targets = {"Start Jarvis / Termux bridge", "Запустить мост Jarvis / Termux"}
 import re
 bounds = None
 for node in root.iter("node"):
-    if node.attrib.get("text", "").strip() == target:
+    if node.attrib.get("text", "").strip() in targets:
         match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
         if match:
             bounds = tuple(map(int, match.groups()))
