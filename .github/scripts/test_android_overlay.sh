@@ -9,8 +9,10 @@ test -s "$APK"
 test -s "$PREVIOUS_APK"
 # Install vN, seed app-private data, then update to vN+1 with the same CI debug key.
 adb install -r "$PREVIOUS_APK"
+printf '%s' 'jarvis-update-data-preserved' > "$GITHUB_WORKSPACE/update-preservation-check.txt"
+adb push "$GITHUB_WORKSPACE/update-preservation-check.txt" /data/local/tmp/jarvis-update-preservation-check.txt
 adb shell run-as com.openjarvis mkdir -p files
-adb shell "run-as com.openjarvis sh -c 'printf \"%s\" \"jarvis-update-data-preserved\" > files/update-preservation-check.txt'"
+adb shell run-as com.openjarvis cp /data/local/tmp/jarvis-update-preservation-check.txt files/update-preservation-check.txt
 adb install -r "$APK"
 PRESERVED="$(adb shell run-as com.openjarvis cat files/update-preservation-check.txt | tr -d '\r')"
 if [ "$PRESERVED" != "jarvis-update-data-preserved" ]; then
