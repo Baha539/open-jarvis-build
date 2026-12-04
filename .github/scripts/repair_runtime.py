@@ -2429,3 +2429,61 @@ assert "Включить / выключить Jarvis" in dashboard.read_text()
 print("SETTINGS_VOICE_SWITCH_CONTROLS_FULL_RUNTIME")
 print("DASHBOARD_START_STOP_AND_COMMANDS_LOCALIZED_RUSSIAN")
 
+
+# Android 14+ requires an explicit microphone foreground-service type.
+manifest = Path("source/app/src/main/AndroidManifest.xml")
+ms = manifest.read_text()
+mic_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />'
+if mic_permission not in ms:
+    anchor = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />'
+    if ms.count(anchor) != 1:
+        raise SystemExit("Microphone foreground-service permission anchor mismatch")
+    ms = ms.replace(anchor, anchor + "\n" + mic_permission, 1)
+overlay_service_type = 'android:foregroundServiceType="specialUse"'
+if overlay_service_type in ms:
+    ms = ms.replace(overlay_service_type, 'android:foregroundServiceType="specialUse|microphone"', 1)
+elif 'android:foregroundServiceType="specialUse|microphone"' not in ms:
+    raise SystemExit("Overlay foreground-service type anchor mismatch")
+manifest.write_text(ms)
+
+# A stopped runtime must reject new tasks even though Android keeps the
+# user-enabled Accessibility service bound at OS level.
+agent = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+ag = agent.read_text()
+execute_anchor = "fun executeTask(cleanCommand: String) {"
+runtime_guard = '''fun executeTask(cleanCommand: String) {
+        if (!com.openjarvis.ui.OverlayService.isRunning) {
+            _state.value = AgentState.Error("Jarvis выключен. Включи его на главном экране.")
+            return
+        }'''
+if execute_anchor in ag:
+    ag = ag.replace(execute_anchor, runtime_guard, 1)
+elif runtime_guard not in ag:
+    raise SystemExit("AgentCore stopped-runtime guard anchor mismatch")
+agent.write_text(ag)
+
+# Do not allow screenshot capture while the owner has switched Jarvis off.
+service = Path("source/app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
+sv = service.read_text()
+shot_start = sv.find("suspend fun captureScreenshotBase64(): String")
+if shot_start >= 0:
+    body_start = sv.find("{", shot_start)
+    guard = '\n        if (!com.openjarvis.ui.OverlayService.isRunning) throw IllegalStateException("Jarvis is switched off")'
+    if guard.strip() not in sv[body_start:body_start+250]:
+        sv = sv[:body_start+1] + guard + sv[body_start+1:]
+active_start = sv.find("fun activePackageName(): String?")
+if active_start >= 0:
+    body_start = sv.find("{", active_start)
+    guard = '\n        if (!com.openjarvis.ui.OverlayService.isRunning) return null'
+    if guard.strip() not in sv[body_start:body_start+160]:
+        sv = sv[:body_start+1] + guard + sv[body_start+1:]
+service.write_text(sv)
+
+assert 'android.permission.FOREGROUND_SERVICE_MICROPHONE' in manifest.read_text()
+assert 'android:foregroundServiceType="specialUse|microphone"' in manifest.read_text()
+assert 'if (!com.openjarvis.ui.OverlayService.isRunning)' in agent.read_text()
+assert 'Jarvis is switched off' in service.read_text()
+print("ANDROID_MICROPHONE_FOREGROUND_SERVICE_TYPE_DECLARED")
+print("STOPPED_JARVIS_REJECTS_TASKS_AND_SCREEN_CAPTURE")
+
+
