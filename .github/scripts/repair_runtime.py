@@ -1964,6 +1964,9 @@ ui_translations = {
         '"Settings"': '"Настройки"',
         '"TELL JARVIS"': '"СКАЖИТЕ ДЖАРВИСУ"',
         '"Run task"': '"Выполнить задачу"',
+        '"Open an app, research, or run a task…"': '"Откройте приложение, найдите информацию или поручите задачу…"',
+        '"Speak"': '"Говорить"',
+
         '"Start Jarvis / Termux bridge"': '"Запустить мост Jarvis / Termux"',
         '"Ready"': '"Готов"',
 
@@ -2093,6 +2096,44 @@ if language_rule not in agent_text:
             raise SystemExit("AgentCore language prompt anchor missing")
         agent_text = agent_text.replace(prompt_anchor, prompt_anchor + language_rule + "\n", 1)
 agent.write_text(agent_text)
+
+# Localize the live task-progress and common error text shown on the dashboard.
+dashboard = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
+ds = dashboard.read_text()
+ds = ds.replace('Text(status, color = VoidColor.TextSecondary, fontSize = 11.sp)',
+                'Text(localizedAgentStatus(status), color = VoidColor.TextSecondary, fontSize = 11.sp)', 1)
+if "private fun localizedAgentStatus(status: String): String" not in ds:
+    ds += r"""
+
+private fun localizedAgentStatus(status: String): String {
+    val phrases = listOf(
+        "Ready" to "Готов",
+        "preparing task..." to "подготавливаю задачу...",
+        "analyzing task..." to "анализирую задачу...",
+        "analyzing..." to "анализирую...",
+        "reading screen..." to "читаю экран...",
+        "getting context..." to "получаю контекст...",
+        "thinking..." to "обдумываю задачу...",
+        "executing user-approved task..." to "выполняю подтверждённую задачу...",
+        "executing " to "выполняю шаги: ",
+        "diagnosing failed steps; recovery " to "анализирую сбой; восстановление ",
+        "Task not completed after autonomous recovery attempts." to "Не удалось завершить задачу после попыток восстановления.",
+        "App not found:" to "Приложение не найдено:",
+        "Accessibility service is not enabled" to "Не включена служба специальных возможностей",
+        "Could not parse AI response" to "Не удалось разобрать ответ ИИ",
+        "Invalid API key" to "Неверный ключ API",
+        "Rate limited — wait a moment" to "Слишком много запросов — подождите",
+        "Request timed out" to "Истекло время ожидания ответа",
+        "Network error — check connection" to "Ошибка сети — проверьте подключение",
+        "Stopped by user" to "Остановлено пользователем",
+        "done in " to "готово за "
+    )
+    return phrases.fold(status) { value, (source, translated) ->
+        value.replace(source, translated, ignoreCase = true)
+    }
+}
+"""
+dashboard.write_text(ds)
 
 # Verify that no key English labels remain on the main app screens.
 required_ru = {
