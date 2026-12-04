@@ -6,8 +6,7 @@ trap 'adb logcat -d -t 10000 > "$GITHUB_WORKSPACE/startup-logcat.txt" 2>/dev/nul
 APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
 test -s "$APK"
 adb install -r "$APK"
-# Clear the package's stopped state before enabling its Accessibility service.
-adb shell am force-stop com.openjarvis
+# Do not force-stop the package: Android treats force-stopped accessibility services as disabled.
 
 adb shell appops set com.openjarvis SYSTEM_ALERT_WINDOW allow
 # Verify the built APK manifest directly. "dumpsys package" is not a reliable
@@ -26,7 +25,12 @@ fi
 adb shell settings put secure enabled_accessibility_services "$SERVICE_COMPONENT"
 adb shell settings put secure accessibility_enabled 1
 ACCESSIBILITY_SETTING="$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')"
-ACCESSIBILITY_ENABLED="$(adb shell settings get secure accessibility_enabled | tr -d '\r')"
+ACCESSIBILITY_ENABLED=0
+for attempt in $(seq 1 10); do
+  ACCESSIBILITY_ENABLED="$(adb shell settings get secure accessibility_enabled | tr -d '\r')"
+  [ "$ACCESSIBILITY_ENABLED" = "1" ] && break
+  sleep 1
+done
 if [[ "$ACCESSIBILITY_SETTING" != *"com.openjarvis.accessibility.JarvisAccessibilityService"* ]]; then
   echo "Android did not persist the fully-qualified Jarvis accessibility component: $ACCESSIBILITY_SETTING" >&2
   exit 1
