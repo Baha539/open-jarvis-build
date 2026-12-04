@@ -1,0 +1,3 @@
+printf 'JARVIS_SANDBOX_OK\n'
+printf 'WORKSPACE=%s\n' "$PWD"
+git status --short
