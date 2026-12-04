@@ -1965,7 +1965,6 @@ ui_translations = {
         '"TELL JARVIS"': '"СКАЖИТЕ ДЖАРВИСУ"',
         '"Run task"': '"Выполнить задачу"',
         '"Start Jarvis / Termux bridge"': '"Запустить мост Jarvis / Termux"',
-        '"Stop task"': '"Остановить задачу"',
         '"Ready"': '"Готов"',
 
         '"now"': '"сейчас"'
