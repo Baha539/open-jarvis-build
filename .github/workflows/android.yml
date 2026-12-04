@@ -1078,8 +1078,20 @@ jobs:
         shell: bash
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
+          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
+          JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
+          JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          if [[ -n "$JARVIS_KEYSTORE_BASE64" && -n "$JARVIS_KEYSTORE_PASSWORD" && -n "$JARVIS_KEY_ALIAS" && -n "$JARVIS_KEY_PASSWORD" ]]; then
+            echo "$JARVIS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/jarvis-release.jks"
+            export JARVIS_KEYSTORE_PATH="$RUNNER_TEMP/jarvis-release.jks"
+            echo "JARVIS_KEYSTORE_PATH=$JARVIS_KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "PERSISTENT_KEY_ENABLED: debug and release APKs will share the same signing key"
+          else
+            echo "PERSISTENT_KEY_MISSING: this build is test-only and must not replace an installed app"
+          fi
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/previous-debug.apk"
           NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
