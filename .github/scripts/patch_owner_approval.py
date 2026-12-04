@@ -652,11 +652,8 @@ svc_path.write_text(svc)
 # The dashboard control toggles the whole Jarvis runtime, not only an overlay.
 activity_path = ROOT/"ui/MainActivity.kt"
 activity = activity_path.read_text()
-old_start = """private fun startOverlayService() {
-        OverlayService.start(this)
-        Toast.makeText(this, "Jarvis / Termux bridge is active", Toast.LENGTH_SHORT).show()
-    }"""
-new_start = """private fun startOverlayService() {
+start_pattern = re.compile(r'(?ms)^    private fun startOverlayService\(\) \{.*?^    \}')
+start_replacement = """    private fun startOverlayService() {
         if (OverlayService.isRunning) {
             OverlayService.stop(this)
             getSharedPreferences("jarvis_runtime", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
@@ -665,23 +662,19 @@ new_start = """private fun startOverlayService() {
             requestVoicePermission()
         }
     }"""
-if old_start in activity:
-    activity = once(activity, old_start, new_start, "runtime toggle")
-elif new_start not in activity:
-    raise SystemExit("MainActivity runtime toggle anchor mismatch")
-old_begin = """private fun beginVoiceListening() {
-     voiceManager.setVoiceEnabled(true)
-     voiceManager.startListening()
- }"""
-new_begin = """private fun beginVoiceListening() {
-     getSharedPreferences("jarvis_runtime", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
-     OverlayService.start(this)
-     Toast.makeText(this, "Jarvis включён. Говори по-русски.", Toast.LENGTH_SHORT).show()
- }"""
-if old_begin in activity:
-    activity = once(activity, old_begin, new_begin, "start runtime after mic permission")
-elif new_begin not in activity:
-    raise SystemExit("MainActivity voice start anchor mismatch")
+activity, start_count = start_pattern.subn(lambda _: start_replacement, activity, count=1)
+if start_count != 1:
+    raise SystemExit(f"MainActivity runtime toggle method mismatch: {start_count}")
+
+begin_pattern = re.compile(r'(?ms)^    private fun beginVoiceListening\(\) \{.*?^    \}')
+begin_replacement = """    private fun beginVoiceListening() {
+        getSharedPreferences("jarvis_runtime", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
+        OverlayService.start(this)
+        Toast.makeText(this, "Jarvis включён. Говори по-русски.", Toast.LENGTH_SHORT).show()
+    }"""
+activity, begin_count = begin_pattern.subn(lambda _: begin_replacement, activity, count=1)
+if begin_count != 1:
+    raise SystemExit(f"MainActivity voice start method mismatch: {begin_count}")
 activity_path.write_text(activity)
 
 # The assistant's spoken acknowledgement must also remain Russian.
