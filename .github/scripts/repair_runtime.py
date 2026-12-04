@@ -2699,10 +2699,10 @@ print("PERSISTENT_TASK_MEMORY_AND_STEP_PROGRESS_PATCHED")
 p = Path("source/app/src/main/java/com/openjarvis/intelligence/AppAnalyzer.kt")
 s = p.read_text()
 if "import android.content.Intent" not in s:
-    anchor = "import android.content.Context\\n"
+    anchor = "import android.content.Context\n"
     if s.count(anchor) != 1:
         raise SystemExit("AppAnalyzer Context import anchor mismatch")
-    s = s.replace(anchor, anchor + "import android.content.Intent\\n", 1)
+    s = s.replace(anchor, anchor + "import android.content.Intent\n", 1)
 old = '''val installedApps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
             .filter { it.enabled && it.packageName != context.packageName }'''
 new = '''val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
