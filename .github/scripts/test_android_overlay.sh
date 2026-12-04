@@ -53,24 +53,18 @@ python3 - <<'PY'
 import xml.etree.ElementTree as ET
 root = ET.parse("jarvis-home-ui.xml").getroot()
 target = "Start Jarvis / Termux bridge"
-def find_clickable(node):
-    if node.attrib.get("clickable") == "true" and any(
-        child.attrib.get("text", "").strip() == target for child in node.iter("node")
-    ):
-        bounds = node.attrib.get("bounds", "")
-        import re
-        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
+import re
+bounds = None
+for node in root.iter("node"):
+    if node.attrib.get("text", "").strip() == target:
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
         if match:
-            return tuple(map(int, match.groups()))
-    for child in node.findall("node"):
-        result = find_clickable(child)
-        if result:
-            return result
-    return None
-bounds = find_clickable(root)
+            bounds = tuple(map(int, match.groups()))
+            break
 if not bounds:
-    raise SystemExit("Owner-controlled Start Jarvis / Termux bridge button not found")
+    raise SystemExit("Start Jarvis / Termux bridge control not found in UI hierarchy")
 x1,y1,x2,y2 = bounds
+print("START_BRIDGE_BUTTON_BOUNDS=", bounds)
 open("jarvis-start-coordinate.txt", "w").write(f"{(x1+x2)//2} {(y1+y2)//2}")
 PY
 read START_X START_Y < "$GITHUB_WORKSPACE/jarvis-start-coordinate.txt"
