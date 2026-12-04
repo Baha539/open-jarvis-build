@@ -1506,7 +1506,7 @@ approval_start = s.find("private fun requiresUserConfirmation(action: Action, ta
 approval_end = s.find("fun confirmPendingTask(confirmed: Boolean)", approval_start)
 approval_body = s[approval_start:approval_end] if approval_start >= 0 and approval_end > approval_start else ""
 if not all(marker in approval_body for marker in (
-    "Keep ordinary research", "transactionContext.containsMatchIn(taskContext)",
+    "Keep research and preparation autonomous", "transactionContext.containsMatchIn(taskContext)",
     "genericConfirmation.containsMatchIn(payload)",
     "sensitiveData.containsMatchIn(payload)", "Action.RUN_COMMAND ->",
     "Action.TAP, Action.LONG_PRESS", "Action.TAP_COORDS ->", "destructive.containsMatchIn(command)",
@@ -1724,7 +1724,7 @@ approval_start = s.find("private fun requiresUserConfirmation(action: Action, ta
 approval_end = s.find("fun confirmPendingTask(confirmed: Boolean)", approval_start)
 approval_body = s[approval_start:approval_end] if approval_start >= 0 and approval_end > approval_start else ""
 if not all(marker in approval_body for marker in (
-    "Keep ordinary research", "transactionContext.containsMatchIn(taskContext)",
+    "Keep research and preparation autonomous", "transactionContext.containsMatchIn(taskContext)",
     "genericConfirmation.containsMatchIn(payload)",
     "sensitiveData.containsMatchIn(payload)", "Action.RUN_COMMAND ->",
     "Action.TAP, Action.LONG_PRESS", "Action.TAP_COORDS ->", "destructive.containsMatchIn(command)",
