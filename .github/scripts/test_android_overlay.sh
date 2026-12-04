@@ -74,7 +74,7 @@ nodes = re.findall(r'<node\b[^>]*>', xml)
 match = None
 for node in nodes:
     text = re.search(r'\btext="([^"]*)"', node)
-    bounds = re.search(r'\bbounds="\[(\\d+),(\\d+)\]\[(\\d+),(\\d+)\]"', node)
+    bounds = re.search(r'\bbounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
     clickable = re.search(r'\bclickable="true"', node)
     if text and text.group(1).strip().upper() == "JARVIS" and bounds and clickable:
         match = tuple(map(int, bounds.groups()))
@@ -97,7 +97,7 @@ nodes = re.findall(r'<node\b[^>]*>', xml)
 edit = None
 for node in nodes:
     cls = re.search(r'\bclass="([^"]*)"', node)
-    bounds = re.search(r'\bbounds="\[(\\d+),(\\d+)\]\[(\\d+),(\\d+)\]"', node)
+    bounds = re.search(r'\bbounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
     if cls and "EditText" in cls.group(1) and bounds:
         edit = tuple(map(int, bounds.groups()))
         break
@@ -119,7 +119,7 @@ adb pull /sdcard/jarvis-command-ui.xml "$GITHUB_WORKSPACE/jarvis-command-ui.xml"
 python3 - <<'PY'
 import re
 xml = open("jarvis-command-ui.xml", encoding="utf-8").read()
-m = re.search(r'<node[^>]*text="Run command"[^>]*bounds="\[(\\d+),(\\d+)\]\[(\\d+),(\\d+)\]"', xml)
+m = re.search(r'<node[^>]*text="Run command"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
 if not m:
     raise SystemExit("Run command button is not visible in the overlay UI hierarchy")
 x1,y1,x2,y2 = map(int, m.groups())
