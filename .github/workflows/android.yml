@@ -936,15 +936,16 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
           s = p.read_text()
           required = [
-              "val executionError = _state.value as? AgentState.Error",
-              'if (executionError != null)',
-              'result = "partial execution: " + executionError.message',
-              "Task not completed after autonomous recovery attempts."
+              'if (_state.value is AgentState.Error)',
+              '"partial execution: $failure"',
+              'result = if (outputKeys.isBlank()) "actions executed; outcome requires verification"',
+              'Actions finished; verify the final result'
           ]
           missing = [item for item in required if item not in s]
           if missing:
               raise SystemExit("AgentCore truthful execution verification failed: " + repr(missing))
-          print("AGENTCORE_EXECUTION_FAILURE_STATE_VERIFIED")
+          print("AGENTCORE_EXECUTION_RESULT_AND_FAILURE_CHECKS_VERIFIED")
+          PY
 
           # Translate the visible dashboard labels and status strings into Russian.
           p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
