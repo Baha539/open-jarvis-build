@@ -2843,7 +2843,7 @@ backup_rules.write_text('''<?xml version="1.0" encoding="utf-8"?>
 ms = manifest.read_text()
 if 'android:fullBackupContent=' not in ms:
     ms = ms.replace('android:dataExtractionRules="@xml/data_extraction_rules"',
-                    'android:dataExtractionRules="@xml/data_extraction_rules"\\n        android:fullBackupContent="@xml/backup_rules"', 1)
+                    'android:dataExtractionRules="@xml/data_extraction_rules"\n        android:fullBackupContent="@xml/backup_rules"', 1)
 manifest.write_text(ms)
 
 # The screenshot capability exists only on Android 11+; select its XML by API qualifier.
@@ -2861,7 +2861,7 @@ for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
     s = p.read_text()
     if "<monochrome" not in s:
         s = s.replace("</adaptive-icon>",
-                      '    <monochrome android:drawable="@drawable/ic_launcher_foreground"/>\\n</adaptive-icon>', 1)
+                      '    <monochrome android:drawable="@drawable/ic_launcher_foreground"/>\n</adaptive-icon>', 1)
     p.write_text(s)
 legacy_icons = Path("source/app/src/main/res/mipmap-anydpi-v26")
 portable_icons = Path("source/app/src/main/res/mipmap-anydpi")
