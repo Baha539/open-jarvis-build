@@ -1991,7 +1991,7 @@ ui_translations = {
         '"Back"': '"Назад"',
         '"Settings"': '"Настройки"',
         '"Test Connection"': '"Проверить соединение"',
-        '"Failed — check key"': '"Ошибка — проверьте ключ API"',
+        'Text("Failed — " + state.message.take(60))': 'Text("Ошибка — " + state.message.take(60))',
         '"Version"': '"Версия"',
         '"License"': '"Лицензия"',
         '"MIT Open Source"': '"Открытый исходный код MIT"',
