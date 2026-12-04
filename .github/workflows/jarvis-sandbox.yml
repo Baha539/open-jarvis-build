@@ -1,0 +1,76 @@
+name: Jarvis Isolated Code Sandbox
+run-name: Jarvis sandbox ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Unique request identifier
+        required: true
+        type: string
+      branch:
+        description: Existing repository branch to check out
+        required: true
+        default: jarvis-autonomy-task-recovery
+        type: string
+      task_command:
+        description: Shell command to execute in the disposable runner
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout requested branch without persisting credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          persist-credentials: false
+
+      - name: Execute task in disposable runner
+        id: execute
+        shell: bash
+        env:
+          TASK_COMMAND: ${{ inputs.task_command }}
+        run: |
+          set -uo pipefail
+          mkdir -p jarvis-sandbox-output
+          printf '%s\n' "request_id=${{ inputs.request_id }}" > jarvis-sandbox-output/metadata.txt
+          printf '%s\n' "branch=${{ inputs.branch }}" >> jarvis-sandbox-output/metadata.txt
+          printf '%s\n' "command_started_utc=$(date -u +%FT%TZ)" >> jarvis-sandbox-output/metadata.txt
+          set +e
+          bash -lc "$TASK_COMMAND" > jarvis-sandbox-output/stdout.log 2> jarvis-sandbox-output/stderr.log
+          code=$?
+          set -e
+          printf '%s\n' "$code" > jarvis-sandbox-output/exit-code.txt
+          git diff --binary > jarvis-sandbox-output/workspace.patch || true
+          git status --short > jarvis-sandbox-output/git-status.txt || true
+          git ls-files --others --exclude-standard -z | tar --null -T - -czf jarvis-sandbox-output/untracked-files.tar.gz 2>/dev/null || true
+          printf '%s\n' "command_finished_utc=$(date -u +%FT%TZ)" >> jarvis-sandbox-output/metadata.txt
+          echo "SANDBOX_COMMAND_EXIT_CODE=$code"
+          echo "SANDBOX_OUTPUT_CAPTURED"
+
+      - name: Upload sandbox output and workspace changes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-sandbox-${{ inputs.request_id }}
+          path: jarvis-sandbox-output/
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Report task exit status
+        if: always()
+        shell: bash
+        run: |
+          code="$(cat jarvis-sandbox-output/exit-code.txt 2>/dev/null || echo 125)"
+          if [[ "$code" != "0" ]]; then
+            echo "Jarvis sandbox command failed with exit code $code"
+            exit "$code"
+          fi
+          echo "JARVIS_SANDBOX_TASK_PASSED"
