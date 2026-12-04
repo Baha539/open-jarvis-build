@@ -1865,3 +1865,76 @@ if "private val permissionRevision = mutableIntStateOf(0)" not in s:
 p.write_text(s)
 print("PERMISSIONS RECHECKED WHEN MAINACTIVITY RETURNS FROM SYSTEM SETTINGS")
 
+
+
+# Use Russian as the primary speech language; fall back to the device locale only
+# when the installed TTS engine does not provide Russian.
+p = Path("source/app/src/main/java/com/openjarvis/voice/AndroidSTTEngine.kt")
+s = p.read_text()
+old = 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())'
+new = 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.forLanguageTag("ru-RU"))'
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    raise SystemExit("STT language preference anchor mismatch")
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/voice/AndroidTTSEngine.kt")
+s = p.read_text()
+old = '                tts?.language = Locale.US'
+new = '''                val russianLocale = Locale.forLanguageTag("ru-RU")
+                val russianStatus = tts?.setLanguage(russianLocale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                if (russianStatus < TextToSpeech.LANG_AVAILABLE) {
+                    tts?.language = Locale.getDefault()
+                }'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'Locale.forLanguageTag("ru-RU")' not in s:
+    raise SystemExit("TTS language preference anchor mismatch")
+p.write_text(s)
+
+# TaskRouter uses Russian aliases as well as English keywords.
+p = Path("source/app/src/main/java/com/openjarvis/intelligence/TaskRouter.kt")
+s = p.read_text()
+replacements = {
+    'command.contains("search")': 'command.contains("search") || command.contains("поиск") || command.contains("найди") || command.contains("найти")',
+    'command.contains("ask ai") || command.contains("ask chat") || command.contains("reason")': 'command.contains("ask ai") || command.contains("ask chat") || command.contains("reason") || command.contains("спроси ии") || command.contains("спроси чат") || command.contains("объясни")',
+    'command.contains("message") || command.contains("send") || command.contains("text to")': 'command.contains("message") || command.contains("send") || command.contains("text to") || command.contains("сообщение") || command.contains("напиши") || command.contains("отправь")',
+    'command.contains("read") || command.contains("file")': 'command.contains("read") || command.contains("file") || command.contains("прочитай") || command.contains("файл")',
+    'command.contains("write") || command.contains("save") || command.contains("note")': 'command.contains("write") || command.contains("save") || command.contains("note") || command.contains("запиши") || command.contains("сохрани") || command.contains("заметка")',
+    'command.contains("navigate") || command.contains("direction") || command.contains("directions to")': 'command.contains("navigate") || command.contains("direction") || command.contains("directions to") || command.contains("маршрут") || command.contains("навигац") || command.contains("как добраться")',
+    'command.contains("pay") || command.contains("payment") || command.contains("buy")': 'command.contains("pay") || command.contains("payment") || command.contains("buy") || command.contains("оплати") || command.contains("покуп")',
+    'command.contains("music") || command.contains("play")': 'command.contains("music") || command.contains("play") || command.contains("музык") || command.contains("включи")',
+    'command.contains("browse") || command.contains("web") || command.contains("internet")': 'command.contains("browse") || command.contains("web") || command.contains("internet") || command.contains("браузер") || command.contains("интернет") || command.contains("сайт")',
+    'command.contains("photo") || command.contains("capture") || command.contains("camera")': 'command.contains("photo") || command.contains("capture") || command.contains("camera") || command.contains("фото") || command.contains("камера")',
+    'command.contains("email") || command.contains("mail")': 'command.contains("email") || command.contains("mail") || command.contains("почт") || command.contains("письмо")',
+    'command.contains("calendar") || command.contains("schedule")': 'command.contains("calendar") || command.contains("schedule") || command.contains("календар") || command.contains("расписан")',
+    'command.contains("translate")': 'command.contains("translate") || command.contains("переведи") || command.contains("перевод")',
+    'command.contains("message") || command.contains("text to") || command.contains("whatsapp")': 'command.contains("message") || command.contains("text to") || command.contains("whatsapp") || command.contains("сообщение") || command.contains("напиши") || command.contains("отправь")',
+    'command.contains("social") || command.contains("post") || command.contains("facebook")': 'command.contains("social") || command.contains("post") || command.contains("facebook") || command.contains("соцсет") || command.contains("опубликуй") || command.contains("пост")',
+    'command.contains("search") || command.contains("browse")': 'command.contains("search") || command.contains("browse") || command.contains("поиск") || command.contains("найди") || command.contains("браузер")',
+    'command.contains("music") || command.contains("spotify")': 'command.contains("music") || command.contains("spotify") || command.contains("музык")',
+    'command.contains("maps") || command.contains("navigate")': 'command.contains("maps") || command.contains("navigate") || command.contains("карта") || command.contains("маршрут")',
+    'command.contains("drive") || command.contains("docs") || command.contains("document")': 'command.contains("drive") || command.contains("docs") || command.contains("document") || command.contains("документ") || command.contains("диск")',
+    'command.contains("shop") || command.contains("buy")': 'command.contains("shop") || command.contains("buy") || command.contains("магазин") || command.contains("купи")',
+    'command.contains("email") || command.contains("mail")': 'command.contains("email") || command.contains("mail") || command.contains("почт") || command.contains("письмо")',
+    'command.contains("calendar") || command.contains("schedule")': 'command.contains("calendar") || command.contains("schedule") || command.contains("календар") || command.contains("расписан")',
+    'command.contains("note") || command.contains("keep")': 'command.contains("note") || command.contains("keep") || command.contains("замет") || command.contains("запис")'
+}
+for old, new in replacements.items():
+    if old in s:
+        s = s.replace(old, new, 1)
+    elif new not in s:
+        raise SystemExit("TaskRouter Russian alias anchor mismatch: " + old)
+p.write_text(s)
+
+# Fail the build patch early if the Russian speech and routing changes regress.
+checks = {
+    "source/app/src/main/java/com/openjarvis/voice/AndroidSTTEngine.kt": 'Locale.forLanguageTag("ru-RU")',
+    "source/app/src/main/java/com/openjarvis/voice/AndroidTTSEngine.kt": 'Locale.forLanguageTag("ru-RU")',
+    "source/app/src/main/java/com/openjarvis/intelligence/TaskRouter.kt": 'command.contains("поиск")'
+}
+for filename, marker in checks.items():
+    if marker not in Path(filename).read_text():
+        raise SystemExit("Russian language regression check failed: " + filename)
+print("RUSSIAN STT/TTS AND TASK ROUTING VERIFIED")
