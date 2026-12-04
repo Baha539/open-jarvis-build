@@ -926,6 +926,11 @@ jobs:
           set -euo pipefail
           python3 .github/scripts/patch_owner_approval.py
 
+      - name: Inspect generated AgentCore Kotlin source
+        shell: bash
+        run: |
+          set -euo pipefail
+          nl -ba source/app/src/main/java/com/openjarvis/agent/AgentCore.kt | sed -n '215,270p;500,530p'
       - name: Configure AndroidX, Gradle memory and Maven mirror
         working-directory: source
         shell: bash
