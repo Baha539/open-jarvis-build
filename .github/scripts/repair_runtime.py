@@ -2993,7 +2993,7 @@ print("STATIC_CONTEXT_LIFETIME_AND_COMPOSE_PARAMETER_WARNINGS_FIXED")
 # agent tries this endpoint automatically after a live setup-and-health check.
 p = Path("source/app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt")
 s = p.read_text()
-anchor = "    fun getProviderName(): String = prefs.getString(\\"provider_name\\", \\"Groq\\") ?: \\"Groq\\""
+anchor = '    fun getProviderName(): String = prefs.getString("provider_name", "Groq") ?: "Groq"'
 methods = """
     fun saveFallbackSettings(name: String, baseUrl: String, apiKey: String, model: String) {
         prefs.edit()
@@ -3020,7 +3020,7 @@ methods = """
 """
 if s.count(anchor) != 1:
     raise SystemExit("UniversalAdapter fallback insertion anchor mismatch")
-s = s.replace(anchor, methods + "\\n" + anchor, 1)
+s = s.replace(anchor, methods + "\n" + anchor, 1)
 p.write_text(s)
 
 # The fallback chain must try distinct configured providers, not the same active
