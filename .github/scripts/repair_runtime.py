@@ -2264,7 +2264,9 @@ if "var blockedPackagesText by remember" not in ss:
     }
     
 ''' + state_anchor, 1)
-section_anchor = '                SectionLabel("PERMISSIONS")'
+section_anchor = '                SectionLabel("РАЗРЕШЕНИЯ")'
+if section_anchor not in ss:
+    section_anchor = '                SectionLabel("PERMISSIONS")'
 if 'SectionLabel("ЗАПРЕЩЁННЫЕ ПРИЛОЖЕНИЯ")' not in ss:
     if ss.count(section_anchor) != 1:
         raise SystemExit("Settings blocked-app section anchor mismatch")
@@ -2417,6 +2419,7 @@ settings.write_text(ss)
 dashboard = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
 ds = dashboard.read_text()
 ds = ds.replace('Text("Start Jarvis / Termux bridge")', 'Text("Включить / выключить Jarvis")')
+ds = ds.replace('Text("Запустить мост Jarvis / Termux")', 'Text("Включить / выключить Jarvis")')
 ds = ds.replace('Text("Speak")', 'Text("Говорить")')
 ds = ds.replace('Text("Run task")', 'Text("Выполнить")')
 dashboard.write_text(ds)
