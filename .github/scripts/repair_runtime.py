@@ -2254,7 +2254,7 @@ if "import androidx.compose.ui.platform.LocalContext" not in ss:
 if "import com.openjarvis.agent.AppAccessPolicy" not in ss:
     ss = ss.replace("package com.openjarvis.ui.settings\n",
                     "package com.openjarvis.ui.settings\nimport com.openjarvis.agent.AppAccessPolicy\n", 1)
-state_anchor = '    var sttMode by remember { mutableStateOf("Push to Talk") }'
+state_anchor = '    var voiceEnabled by remember { mutableStateOf(false) }'
 if "var blockedPackagesText by remember" not in ss:
     if ss.count(state_anchor) != 1:
         raise SystemExit("Settings blocked-app state anchor mismatch")
