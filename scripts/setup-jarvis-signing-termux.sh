@@ -67,5 +67,5 @@ if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
 else
   echo "GitHub CLI is not authenticated."
   echo "Private secret file (permissions 600): $SECRETS"
-  echo "Run gh auth login, then rerun this setup after backing up the key; or add each value manually in repository Settings > Secrets and variables > Actions."
+  echo "Run gh auth login, then run scripts/upload-jarvis-signing-secrets.sh; or add each value manually in repository Settings > Secrets and variables > Actions."
 fi
