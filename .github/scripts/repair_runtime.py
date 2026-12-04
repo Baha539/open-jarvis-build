@@ -2692,3 +2692,25 @@ if persist_prompt_rule not in s:
     s = s[:triple_end] + "\n" + persist_prompt_rule + "\n" + s[triple_end:]
 p.write_text(s)
 print("PERSISTENT_TASK_MEMORY_AND_STEP_PROGRESS_PATCHED")
+
+
+# Respect Android 11+ package visibility: enumerate only launchable apps,
+# which are covered by the narrow MAIN/LAUNCHER <queries> declaration.
+p = Path("source/app/src/main/java/com/openjarvis/intelligence/AppAnalyzer.kt")
+s = p.read_text()
+if "import android.content.Intent" not in s:
+    anchor = "import android.content.Context\\n"
+    if s.count(anchor) != 1:
+        raise SystemExit("AppAnalyzer Context import anchor mismatch")
+    s = s.replace(anchor, anchor + "import android.content.Intent\\n", 1)
+old = '''val installedApps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+            .filter { it.enabled && it.packageName != context.packageName }'''
+new = '''val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installedApps = pm.queryIntentActivities(launcherIntent, 0)
+            .mapNotNull { it.activityInfo?.applicationInfo }
+            .distinctBy { it.packageName }
+            .filter { it.enabled && it.packageName != context.packageName }'''
+if s.count(old) != 1:
+    raise SystemExit("AppAnalyzer installed-app enumeration anchor mismatch")
+p.write_text(s.replace(old, new, 1))
+print("ANDROID_11_PACKAGE_VISIBILITY_ENUMERATION_FIXED")
