@@ -2518,11 +2518,22 @@ elif success_replacement not in ag:
     raise SystemExit("AgentCore stop-before-success anchor mismatch")
 agent.write_text(ag)
 
-# The generated AgentCore still has one unclosed outer scope after the upstream
-# compatibility repair and runtime transformations. Close it explicitly so
-# Kotlin reaches a balanced class/file boundary before compilation.
-ag = ag.rstrip() + "\n}\n"
+# The runtime transformations replace the task executor and approval flow.
+# Close executeTask before declaring the remaining AgentCore class members.
+# The previous workaround appended a brace at EOF, which only hid the malformed
+# scope: member methods became local functions and Kotlin could not resolve them.
+member_anchor = "    suspend fun testConnection(): Result<Long> {"
+if ag.count(member_anchor) != 1:
+    raise SystemExit("AgentCore class-member boundary anchor mismatch")
+if "    }\n\n" + member_anchor not in ag:
+    ag = ag.replace(member_anchor, "    }\n\n" + member_anchor, 1)
+# Keep the original class terminator; do not append a compensating brace.
+ag = ag.rstrip()
+if not ag.endswith("}\n}"):
+    raise SystemExit("AgentCore expected original class terminator after scope repair")
+ag = ag[:-1].rstrip() + "\n"
 agent.write_text(ag)
+print("AGENTCORE_SCOPE_BOUNDARY_REPAIRED")
 
 
 
