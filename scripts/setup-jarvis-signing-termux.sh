@@ -2,10 +2,11 @@
 set -euo pipefail
 umask 077
 
-command -v openssl >/dev/null 2>&1 || {
-  echo "OpenSSL not installed. Run: pkg install openssl-tool"
-  exit 1
-}
+if ! command -v openssl >/dev/null 2>&1; then
+  command -v pkg >/dev/null 2>&1 || { echo "Termux pkg is unavailable"; exit 1; }
+  pkg install -y openssl-tool
+fi
+command -v openssl >/dev/null 2>&1 || { echo "OpenSSL installation failed"; exit 1; }
 
 DIR="$HOME/.config/open-jarvis-signing"
 mkdir -p "$DIR"
@@ -39,6 +40,7 @@ openssl req -new -x509 -key "$TMP_KEY" -out "$TMP_CERT" -days 36500 \
 KEY_PASS="$PASS1" openssl pkcs12 -export -inkey "$TMP_KEY" -in "$TMP_CERT" \
   -out "$KEY" -name jarvis-release -passout env:KEY_PASS
 chmod 600 "$KEY"
+KEY_PASS="$PASS1" openssl pkcs12 -in "$KEY" -noout -passin env:KEY_PASS >/dev/null
 
 B64="$(base64 < "$KEY" | tr -d '\n')"
 {
