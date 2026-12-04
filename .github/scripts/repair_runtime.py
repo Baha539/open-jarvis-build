@@ -747,9 +747,9 @@ run_case = '''                    Action.RUN_COMMAND -> {
                             val result = TermuxRunner.run(context, command, commandTimeout)
                             val output = buildString {
                                 if (result.stdout.isNotBlank()) append(result.stdout)
-                                if (result.stderr.isNotBlank()) append("\nSTDERR:\n").append(result.stderr)
-                                append("\nexit_code=").append(result.exitCode)
-                                if (result.errorMessage.isNotBlank()) append("\ntermux_error=").append(result.errorMessage)
+                                if (result.stderr.isNotBlank()) append("\\nSTDERR:\\n").append(result.stderr)
+                                append("\\nexit_code=").append(result.exitCode)
+                                if (result.errorMessage.isNotBlank()) append("\\ntermux_error=").append(result.errorMessage)
                             }.take(12000)
                             action.outputKey?.let { workingMemory.set(it, output) }
                             when {
