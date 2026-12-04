@@ -945,7 +945,6 @@ jobs:
           if missing:
               raise SystemExit("AgentCore truthful execution verification failed: " + repr(missing))
           print("AGENTCORE_EXECUTION_RESULT_AND_FAILURE_CHECKS_VERIFIED")
-          PY
 
           # Translate the visible dashboard labels and status strings into Russian.
           p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
