@@ -2518,5 +2518,11 @@ elif success_replacement not in ag:
     raise SystemExit("AgentCore stop-before-success anchor mismatch")
 agent.write_text(ag)
 
+# The generated AgentCore still has one unclosed outer scope after the upstream
+# compatibility repair and runtime transformations. Close it explicitly so
+# Kotlin reaches a balanced class/file boundary before compilation.
+ag = ag.rstrip() + "\n}\n"
+agent.write_text(ag)
+
 
 
