@@ -2544,11 +2544,14 @@ print("AGENTCORE_SCOPE_BOUNDARY_REPAIRED")
 p = Path("source/app/src/main/java/com/openjarvis/graphify/nodes/TaskNodeDao.kt")
 s = p.read_text()
 dao_anchor = "    @Insert\n    suspend fun insert(taskNode: TaskNode): Long"
-dao_add = """    @Query("SELECT * FROM task_nodes WHERE result LIKE 'IN_PROGRESS:%' ORDER BY timestamp DESC LIMIT 10")
+dao_add = """    @Query("SELECT * FROM task_nodes WHERE result LIKE 'IN_PROGRESS:%' AND result NOT LIKE '%COMPLETED:%' ORDER BY timestamp DESC LIMIT 10")
     suspend fun getUnfinishedTasks(): List<TaskNode>
 
     @Query("UPDATE task_nodes SET result = :result, timestamp = :timestamp WHERE id = :id")
     suspend fun updateTaskProgress(id: Long, result: String, timestamp: Long)
+
+    @Query("UPDATE task_nodes SET result = substr(result || char(10) || :progress, 1, 5000), timestamp = :timestamp WHERE id = :id")
+    suspend fun appendTaskProgress(id: Long, progress: String, timestamp: Long)
 
     @Insert
     suspend fun insert(taskNode: TaskNode): Long"""
@@ -2566,11 +2569,11 @@ repo_methods = """    suspend fun beginTask(command: String): Long = withContext
     }
 
     suspend fun updateTaskProgress(id: Long, progress: String) = withContext(Dispatchers.IO) {
-        taskNodeDao.updateTaskProgress(id, "IN_PROGRESS: " + progress.take(1200), System.currentTimeMillis())
+        taskNodeDao.appendTaskProgress(id, "IN_PROGRESS: " + progress.take(1200), System.currentTimeMillis())
     }
 
     suspend fun completeTask(id: Long, result: String = "completed and verified") = withContext(Dispatchers.IO) {
-        taskNodeDao.updateTaskProgress(id, "COMPLETED: " + result.take(1200), System.currentTimeMillis())
+        taskNodeDao.appendTaskProgress(id, "COMPLETED: " + result.take(1200), System.currentTimeMillis())
     }
 
     suspend fun logTask("""
