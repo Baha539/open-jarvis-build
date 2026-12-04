@@ -17,7 +17,8 @@ if n!=1: raise SystemExit(f"pre-approval screen read anchor mismatch: {n}")
 if "private fun requiresUserConfirmation(action: Action, taskCommand: String): Boolean" not in s: raise SystemExit("owner confirmation policy missing")
 approval_body = s[s.index("private fun requiresUserConfirmation"):s.index("fun confirmPendingTask")]
 if not all(marker in approval_body for marker in (
-    "highImpactTask.containsMatchIn(taskContext)",
+    "transactionContext.containsMatchIn(taskContext)",
+    "genericConfirmation.containsMatchIn(payload)",
     "sensitiveData.containsMatchIn(payload)",
     "Action.RUN_COMMAND ->",
     "Action.TAP, Action.LONG_PRESS"
