@@ -926,51 +926,25 @@ jobs:
           set -euo pipefail
           python3 .github/scripts/patch_owner_approval.py
 
-      - name: Fix execution truthfulness and add Russian interface
+      - name: Verify truthful execution and add Russian interface
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
           s = p.read_text()
-          old = """                        executeActions(actions)
-
-                        graphifyRepo.logTask("""
-          new = """                        val executionSucceeded = executeActions(actions)
-                        if (!executionSucceeded) {
-                            val failure = (_state.value as? AgentState.Error)?.message ?: "One or more Android actions failed"
-                            graphifyRepo.logTask(cleanCommand, "failed: $failure", universalAdapter.getProviderName(), latency)
-                            return@fold
-                        }
-
-                        graphifyRepo.logTask("""
-          if s.count(old) != 1:
-              raise SystemExit("AgentCore success-state anchor mismatch")
-          s = s.replace(old, new, 1)
-          s, n = re.subn(r'private suspend fun executeActions\(actions: List<Action>\) \{',
-                         'private suspend fun executeActions(actions: List<Action>): Boolean {', s, count=1)
-          if n != 1:
-              raise SystemExit("AgentCore executor signature mismatch")
-          old_end = """        if (failures.isNotEmpty()) {
-            _state.value = AgentState.Error("Partial execution; remaining steps were attempted. " + failures.joinToString(" | ").take(1800))
-        }
-    }
-
-    private fun findPackageByLabel"""
-          new_end = """        if (failures.isNotEmpty()) {
-            _state.value = AgentState.Error("Не все действия выполнены: " + failures.joinToString(" | ").take(1600))
-            return false
-        }
-        return true
-    }
-
-    private fun findPackageByLabel"""
-          if s.count(old_end) != 1:
-              raise SystemExit("AgentCore executor result anchor mismatch")
-          p.write_text(s.replace(old_end, new_end, 1))
+          required = [
+              "val executionError = _state.value as? AgentState.Error",
+              'if (executionError != null)',
+              'result = "partial execution: " + executionError.message',
+              "Task not completed after autonomous recovery attempts."
+          ]
+          missing = [item for item in required if item not in s]
+          if missing:
+              raise SystemExit("AgentCore truthful execution verification failed: " + repr(missing))
+          print("AGENTCORE_EXECUTION_FAILURE_STATE_VERIFIED")
 
           # Translate the visible dashboard labels and status strings into Russian.
           p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
