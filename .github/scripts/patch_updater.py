@@ -90,6 +90,12 @@ object AppUpdateManager {
    val downloadUrl = url?.takeIf { it.startsWith("https://") } ?: return@withContext null
    val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
    val target = File(dir, "jarvis-" + code + ".apk")
+   if (target.exists() && target.length() > 1048576L) {
+    val cached = activity.packageManager.getPackageArchiveInfo(target.absolutePath, 0)
+    val cachedCode = cached?.let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong() }
+    if (cached?.packageName == activity.packageName && cachedCode == code) return@withContext Update(code, tag, target)
+    target.delete()
+   }
    val temp = File(dir, "jarvis-" + code + ".part")
    var d: HttpURLConnection? = null
    try {
@@ -140,7 +146,15 @@ old = """        setContent {
 new = """        setContent {
             var pendingUpdate by remember { mutableStateOf<AppUpdateManager.Update?>(null) }
             LaunchedEffect(Unit) {
-                pendingUpdate = AppUpdateManager.checkAndDownload(this@MainActivity)
+                var promptedCode = 0L
+                while (true) {
+                    val found = AppUpdateManager.checkAndDownload(this@MainActivity)
+                    if (found != null && found.code != promptedCode) {
+                        pendingUpdate = found
+                        promptedCode = found.code
+                    }
+                    kotlinx.coroutines.delay(120000L)
+                }
             }
             OpenJarvisTheme {
                 pendingUpdate?.let { update ->
