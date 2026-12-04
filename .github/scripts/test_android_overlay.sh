@@ -62,27 +62,53 @@ if ! grep -q 'OVERLAY_ATTACHED_INPUT_READY' "$GITHUB_WORKSPACE/startup-before-in
   exit 1
 fi
 
-adb shell wm size > "$GITHUB_WORKSPACE/display-size.txt"
-adb shell wm density > "$GITHUB_WORKSPACE/display-density.txt"
+# Drive the overlay using its actual accessibility bounds, not guessed dp offsets.
+# The old fixed coordinates landed outside the pill and then tapped it twice,
+# leaving the panel collapsed; the later "Run command" lookup consequently failed.
+adb shell uiautomator dump /sdcard/jarvis-pill-ui.xml >/dev/null 2>&1
+adb pull /sdcard/jarvis-pill-ui.xml "$GITHUB_WORKSPACE/jarvis-pill-ui.xml" >/dev/null
 python3 - <<'PY'
 import re
-size = open("display-size.txt").read()
-density = open("display-density.txt").read()
-m = re.search(r"(\d+)x(\d+)", size)
-d = re.search(r"(\d+)", density)
-if not m or not d:
-    raise SystemExit("Cannot determine emulator screen geometry")
-width, height = map(int, m.groups())
-scale = int(d.group(1)) / 160.0
-with open("jarvis-tap-coordinates.txt", "w") as f:
-    f.write(f"{width//2} {height-round(56*scale)} {width//2} {height-round(110*scale)}")
+xml = open("jarvis-pill-ui.xml", encoding="utf-8").read()
+nodes = re.findall(r'<node\\b[^>]*>', xml)
+match = None
+for node in nodes:
+    text = re.search(r'\\btext="([^"]*)"', node)
+    bounds = re.search(r'\\bbounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"', node)
+    clickable = re.search(r'\\bclickable="true"', node)
+    if text and text.group(1).strip().upper() == "JARVIS" and bounds and clickable:
+        match = tuple(map(int, bounds.groups()))
+        break
+if not match:
+    raise SystemExit("Visible JARVIS overlay button not found in UI hierarchy")
+x1,y1,x2,y2 = match
+with open("jarvis-pill-coordinate.txt", "w") as f:
+    f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
 PY
-
-read CX PILL_Y CX2 INPUT_Y < "$GITHUB_WORKSPACE/jarvis-tap-coordinates.txt"
-# Open the pill, type a harmless test command, hide the keyboard, then submit it.
-adb shell input tap "$CX" "$PILL_Y"
-sleep 1
-adb shell input tap "$CX2" "$INPUT_Y"
+read PILL_X PILL_Y < "$GITHUB_WORKSPACE/jarvis-pill-coordinate.txt"
+adb shell input tap "$PILL_X" "$PILL_Y"
+sleep 2
+adb shell uiautomator dump /sdcard/jarvis-input-ui.xml >/dev/null 2>&1
+adb pull /sdcard/jarvis-input-ui.xml "$GITHUB_WORKSPACE/jarvis-input-ui.xml" >/dev/null
+python3 - <<'PY'
+import re
+xml = open("jarvis-input-ui.xml", encoding="utf-8").read()
+nodes = re.findall(r'<node\\b[^>]*>', xml)
+edit = None
+for node in nodes:
+    cls = re.search(r'\\bclass="([^"]*)"', node)
+    bounds = re.search(r'\\bbounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"', node)
+    if cls and "EditText" in cls.group(1) and bounds:
+        edit = tuple(map(int, bounds.groups()))
+        break
+if not edit:
+    raise SystemExit("Expanded Jarvis task input is not visible in UI hierarchy")
+x1,y1,x2,y2 = edit
+with open("jarvis-input-coordinate.txt", "w") as f:
+    f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
+PY
+read INPUT_X INPUT_Y < "$GITHUB_WORKSPACE/jarvis-input-coordinate.txt"
+adb shell input tap "$INPUT_X" "$INPUT_Y"
 adb shell input text 'approval_test'
 sleep 1
 adb shell input keyevent 4
@@ -93,7 +119,7 @@ adb pull /sdcard/jarvis-command-ui.xml "$GITHUB_WORKSPACE/jarvis-command-ui.xml"
 python3 - <<'PY'
 import re
 xml = open("jarvis-command-ui.xml", encoding="utf-8").read()
-m = re.search(r'<node[^>]*text="Run command"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+m = re.search(r'<node[^>]*text="Run command"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"', xml)
 if not m:
     raise SystemExit("Run command button is not visible in the overlay UI hierarchy")
 x1,y1,x2,y2 = map(int, m.groups())
