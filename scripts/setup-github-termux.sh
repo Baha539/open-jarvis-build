@@ -6,7 +6,7 @@ if ! command -v pkg >/dev/null 2>&1; then
   exit 2
 fi
 
-pkg install -y git gh
+pkg install -y git gh curl
 
 if gh auth status --hostname github.com >/dev/null 2>&1; then
   chmod 600 "$HOME/.config/gh/hosts.yml" 2>/dev/null || true
