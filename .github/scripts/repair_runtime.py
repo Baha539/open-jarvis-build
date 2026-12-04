@@ -1938,3 +1938,167 @@ for filename, marker in checks.items():
     if marker not in Path(filename).read_text():
         raise SystemExit("Russian language regression check failed: " + filename)
 print("RUSSIAN STT/TTS AND TASK ROUTING VERIFIED")
+
+
+# COMPLETE RUSSIAN UI LOCALIZATION
+# Translate the complete primary app surfaces, including permission, dashboard,
+# settings, overlay, voice status, and notification strings. Keep internal
+# protocol/status tokens (e.g. "Opened", "Success") unchanged.
+ui_translations = {
+    "app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt": {
+        '"Your device. Your commands."': '"Ваше устройство. Ваши команды."',
+        '"System Active"': '"Система активна"',
+        '"Tap to Activate"': '"Нажмите, чтобы активировать"',
+        '"Tasks Done"': '"Выполнено задач"',
+        '"Apps Used"': '"Приложений"',
+        '"Patterns"': '"Сценариев"',
+        '"RECENT TASKS"': '"ПОСЛЕДНИЕ ЗАДАЧИ"',
+        '"see all →"': '"все →"',
+        '"No tasks yet. Try opening an app!"': '"Пока нет задач. Попробуйте открыть приложение!"',
+        '"System App"': '"Системное приложение"',
+        '"done"': '"готово"',
+        '"failed"': '"ошибка"',
+        '"QUICK APPS"': '"БЫСТРЫЙ ДОСТУП"',
+        '"Home"': '"Главная"',
+        '"Tasks"': '"Задачи"',
+        '"Settings"': '"Настройки"',
+        '"now"': '"сейчас"'
+    },
+    "app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt": {
+        '"AI PROVIDER"': '"ПРОВАЙДЕР ИИ"',
+        '"Base URL"': '"Адрес сервера (Base URL)"',
+        '"API Key"': '"Ключ API"',
+        '"Model"': '"Модель"',
+        '"Works with any OpenAI-compatible API"': '"Подходит для любого API, совместимого с OpenAI"',
+        '"VOICE"': '"ГОЛОСОВОЙ ПОМОЩНИК"',
+        '"Voice Assistant"': '"Голосовой помощник"',
+        '"Push to Talk · VAD supported"': '"Нажмите для записи · поддерживается VAD"',
+        '"Speak Results"': '"Озвучивать ответы"',
+        '"Jarvis reads results aloud"': '"Джарвис будет читать ответы вслух"',
+        '"Push to Talk"': '"Нажми и говори"',
+        '"Auto (VAD)"': '"Автоматически (VAD)"',
+        '"STT Mode"': '"Режим распознавания речи"',
+        '"Hold mic to record, release to send"': '"Удерживайте микрофон для записи, отпустите для отправки"',
+        '"Tap to record, auto-sends on silence"': '"Нажмите для записи, отправка после паузы"',
+        '"Speech Recognition"': '"Распознавание речи"',
+        '"Google Speech · Online"': '"Распознавание Google · онлайн"',
+        '"Ready"': '"Готово"',
+        '"PERMISSIONS"': '"РАЗРЕШЕНИЯ"',
+        '"Accessibility"': '"Спец. возможности"',
+        '"Required — Tap to enable"': '"Обязательно — нажмите, чтобы включить"',
+        '"Overlay"': '"Поверх других окон"',
+        '"ABOUT"': '"О ПРИЛОЖЕНИИ"',
+        '"Back"': '"Назад"',
+        '"Settings"': '"Настройки"',
+        '"Test Connection"': '"Проверить соединение"',
+        '"Failed — check key"': '"Ошибка — проверьте ключ API"',
+        '"Version"': '"Версия"',
+        '"License"': '"Лицензия"',
+        '"MIT Open Source"': '"Открытый исходный код MIT"',
+        '"GitHub"': '"GitHub"',
+        '"Built on Android · From Termux with love"': '"Создано для Android · с заботой о пользователях"',
+        '"✓ saved"': '"✓ сохранено"'
+    },
+    "app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt": {
+        '"JARVIS"': '"ДЖАРВИС"',
+        '"Collapse"': '"Свернуть"',
+        '"_ ready for command"': '"_ ожидаю команду"',
+        '"Voice input"': '"Голосовой ввод"',
+        '"Send"': '"Отправить"',
+        '"Error"': '"Ошибка"',
+        '"Failed"': '"Не удалось выполнить"'
+    },
+    "app/src/main/java/com/openjarvis/ui/MainActivity.kt": {
+        '"Jarvis is active"': '"Джарвис активен"',
+        '"Permission Required"': '"Требуются разрешения"',
+        '"Open Jarvis needs accessibility and overlay permissions to control your device."': '"Джарвису нужны разрешения специальных возможностей и показа поверх окон для управления устройством."',
+        '"Enable Accessibility Service"': '"Включить специальные возможности"',
+        '"Enable Overlay Permission"': '"Разрешить показ поверх окон"'
+    }
+}
+for rel, replacements in ui_translations.items():
+    p = Path("source") / rel
+    s = p.read_text()
+    for old, new in replacements.items():
+        if old in s:
+            s = s.replace(old, new)
+        elif new not in s:
+            raise SystemExit(f"Russian UI translation anchor missing: {rel}: {old}")
+    p.write_text(s)
+
+# Translate Android-managed labels and notifications too.
+strings_path = Path("source/app/src/main/res/values/strings.xml")
+if strings_path.exists():
+    xml = strings_path.read_text()
+    resource_translations = {
+        "<string name=\"app_name\">Open Jarvis</string>": "<string name=\"app_name\">Джарвис</string>",
+        "Open Jarvis uses accessibility to control your apps and perform actions on your device. This service is required for the AI agent to tap, type, and navigate apps.": "Джарвис использует специальные возможности для управления приложениями и выполнения действий на устройстве. Эта служба нужна ИИ-помощнику для нажатий, ввода текста и навигации.",
+        "<string name=\"accessibility_service_label\">Open Jarvis</string>": "<string name=\"accessibility_service_label\">Джарвис</string>",
+        "<string name=\"notification_channel_name\">Jarvis Assistant</string>": "<string name=\"notification_channel_name\">Помощник Джарвис</string>",
+        "Shows when Jarvis is active and listening for commands": "Показывает, когда Джарвис активен и ожидает команды",
+        "<string name=\"notification_title\">Open Jarvis Active</string>": "<string name=\"notification_title\">Джарвис активен</string>",
+        "<string name=\"notification_text\">Tap to give a command</string>": "<string name=\"notification_text\">Нажмите, чтобы дать команду</string>",
+        "<string name=\"permission_required\">Permission Required</string>": "<string name=\"permission_required\">Требуются разрешения</string>",
+        "<string name=\"enable_accessibility\">Enable Accessibility Service</string>": "<string name=\"enable_accessibility\">Включить специальные возможности</string>",
+        "<string name=\"enable_overlay\">Enable Overlay Permission</string>": "<string name=\"enable_overlay\">Разрешить показ поверх окон</string>",
+        "<string name=\"grant_permissions\">Grant Permissions</string>": "<string name=\"grant_permissions\">Предоставить разрешения</string>",
+        "Open Jarvis needs accessibility permissions to control apps and overlay permission to show the command button.": "Джарвису нужны специальные возможности для управления приложениями и разрешение показа поверх окон для отображения кнопки команд.",
+        "<string name=\"jarvis_active\">Jarvis is active</string>": "<string name=\"jarvis_active\">Джарвис активен</string>",
+        "<string name=\"recent_tasks\">Recent Tasks</string>": "<string name=\"recent_tasks\">Последние задачи</string>",
+        "<string name=\"settings\">Settings</string>": "<string name=\"settings\">Настройки</string>",
+        "<string name=\"llm_provider\">LLM Provider</string>": "<string name=\"llm_provider\">Провайдер ИИ</string>",
+        "<string name=\"base_url\">Base URL</string>": "<string name=\"base_url\">Адрес сервера</string>",
+        "<string name=\"api_key\">API Key</string>": "<string name=\"api_key\">Ключ API</string>",
+        "<string name=\"model_name\">Model Name</string>": "<string name=\"model_name\">Название модели</string>",
+        "<string name=\"voice_input\">Voice Input</string>": "<string name=\"voice_input\">Голосовой ввод</string>",
+        "<string name=\"about\">About</string>": "<string name=\"about\">О приложении</string>",
+        "<string name=\"github_link\">View on GitHub</string>": "<string name=\"github_link\">Открыть на GitHub</string>",
+        "<string name=\"command_hint\">Type a command (e.g., \"open WhatsApp\")</string>": "<string name=\"command_hint\">Введите команду (например, «открой WhatsApp»)</string>",
+        "<string name=\"send\">Send</string>": "<string name=\"send\">Отправить</string>",
+        "<string name=\"idle\">Idle</string>": "<string name=\"idle\">Ожидание</string>",
+        "<string name=\"running\">Running</string>": "<string name=\"running\">Выполняется</string>",
+        "<string name=\"done\">Done</string>": "<string name=\"done\">Готово</string>",
+        "<string name=\"error\">Error</string>": "<string name=\"error\">Ошибка</string>",
+        "<string name=\"select_provider\">Select Provider</string>": "<string name=\"select_provider\">Выберите провайдера</string>",
+        "<string name=\"no_recent_tasks\">No recent tasks</string>": "<string name=\"no_recent_tasks\">Нет недавних задач</string>",
+        "<string name=\"task_completed\">Task completed</string>": "<string name=\"task_completed\">Задача выполнена</string>",
+        "<string name=\"task_failed\">Task failed: %1$s</string>": "<string name=\"task_failed\">Ошибка выполнения: %1$s</string>"
+    }
+    for old, new in resource_translations.items():
+        if old in xml:
+            xml = xml.replace(old, new, 1)
+        elif new not in xml:
+            raise SystemExit("Android string resource translation anchor missing: " + old[:80])
+    strings_path.write_text(xml)
+else:
+    raise SystemExit("Android strings.xml not found")
+
+# Make the model consistently understand and answer the owner in Russian while
+# retaining the strict JSON action protocol.
+agent = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+agent_text = agent.read_text()
+language_rule = "- LANGUAGE: Understand Russian naturally, including colloquial phrasing and speech-recognition errors. Interpret the user's intent in Russian. Keep the required action JSON schema and action names in English, but preserve Russian text values exactly. User-facing explanations and spoken responses must be in Russian unless the user explicitly requests another language."
+if language_rule not in agent_text:
+    prompt_anchor = "RULES:\\n"
+    if prompt_anchor in agent_text:
+        agent_text = agent_text.replace(prompt_anchor, prompt_anchor + language_rule + "\\n", 1)
+    else:
+        prompt_anchor = "RULES:\n"
+        if prompt_anchor not in agent_text:
+            raise SystemExit("AgentCore language prompt anchor missing")
+        agent_text = agent_text.replace(prompt_anchor, prompt_anchor + language_rule + "\n", 1)
+agent.write_text(agent_text)
+
+# Verify that no key English labels remain on the main app screens.
+required_ru = {
+    "app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt": ["Ваше устройство", "ПОСЛЕДНИЕ ЗАДАЧИ", "Настройки"],
+    "app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt": ["ПРОВАЙДЕР ИИ", "ГОЛОСОВОЙ ПОМОЩНИК", "Проверить соединение"],
+    "app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt": ["ожидаю команду", "Отправить"],
+    "app/src/main/java/com/openjarvis/ui/MainActivity.kt": ["Требуются разрешения", "Включить специальные возможности"]
+}
+for rel, markers in required_ru.items():
+    content = (Path("source") / rel).read_text()
+    for marker in markers:
+        if marker not in content:
+            raise SystemExit("Russian UI verification failed: " + rel + ": " + marker)
+print("COMPLETE RUSSIAN UI, ANDROID LABELS, VOICE AND AGENT LANGUAGE VERIFIED")
