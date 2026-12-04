@@ -74,22 +74,37 @@ PY
 read START_X START_Y < "$GITHUB_WORKSPACE/jarvis-start-coordinate.txt"
 # ADB can briefly report the freshly booted emulator as offline. Retry the
 # first UI tap after the device is online instead of aborting the whole test.
+ADB_SERIAL="${ANDROID_SERIAL:-}"
+if [ -z "$ADB_SERIAL" ]; then
+  ADB_SERIAL="$(adb devices | awk '$2 == "device" {print $1; exit}')"
+fi
+if [ -z "$ADB_SERIAL" ]; then
+  echo "No online Android emulator found:"
+  adb devices -l
+  exit 1
+fi
+echo "ANDROID_TEST_SERIAL=$ADB_SERIAL"
+adb -s "$ADB_SERIAL" start-server >/dev/null
+device_adb() { adb -s "$ADB_SERIAL" "$@"; }
 safe_tap() {
-  local x="$1" y="$2" attempt
-  for attempt in $(seq 1 8); do
-    adb wait-for-device >/dev/null 2>&1 || true
-    if adb get-state 2>/dev/null | grep -qx device; then
-      echo "UI_TAP_ATTEMPT=$attempt X=$x Y=$y"
-      if adb shell input tap "$x" "$y"; then
-        echo "UI_TAP_SUCCEEDED"
+  local x="$1" y="$2" attempt state
+  for attempt in $(seq 1 10); do
+    state="$(device_adb get-state 2>/dev/null || true)"
+    if [ "$state" = "device" ]; then
+      echo "UI_TAP_ATTEMPT=$attempt X=$x Y=$y SERIAL=$ADB_SERIAL"
+      if device_adb shell input tap "$x" "$y"; then
+        echo "UI_TAP_COMMAND_ACCEPTED"
         return 0
       fi
+    else
+      echo "ADB_NOT_READY_ATTEMPT=$attempt STATE=${state:-unknown}" >&2
+      device_adb start-server >/dev/null 2>&1 || true
     fi
-    echo "UI_TAP_RETRY=$attempt" >&2
-    adb reconnect offline >/dev/null 2>&1 || true
-    sleep 2
+    sleep 1
   done
-  echo "Unable to tap Start Jarvis button after 8 ADB retries" >&2
+  echo "UI tap failed after 10 bounded attempts; emulator state:" >&2
+  adb devices -l >&2
+  device_adb get-state >&2 || true
   return 1
 }
 safe_tap "$START_X" "$START_Y"
@@ -149,7 +164,7 @@ with open("jarvis-pill-coordinate.txt", "w") as f:
     f.write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
 PY
 read PILL_X PILL_Y < "$GITHUB_WORKSPACE/jarvis-pill-coordinate.txt"
-adb shell input tap "$PILL_X" "$PILL_Y"
+safe_tap "$PILL_X" "$PILL_Y"
 sleep 2
 adb shell uiautomator dump /sdcard/jarvis-input-ui.xml >/dev/null 2>&1
 adb pull /sdcard/jarvis-input-ui.xml "$GITHUB_WORKSPACE/jarvis-input-ui.xml" >/dev/null
@@ -171,8 +186,8 @@ with open("jarvis-input-coordinate.txt", "w") as f:
     f.write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
 PY
 read INPUT_X INPUT_Y < "$GITHUB_WORKSPACE/jarvis-input-coordinate.txt"
-adb shell input tap "$INPUT_X" "$INPUT_Y"
-adb shell input text 'approval_test'
+safe_tap "$INPUT_X" "$INPUT_Y"
+device_adb shell input text 'approval_test'
 sleep 1
 adb shell input keyevent 4
 sleep 1
@@ -182,7 +197,7 @@ adb pull /sdcard/jarvis-command-ui.xml "$GITHUB_WORKSPACE/jarvis-command-ui.xml"
 python3 - <<'PY'
 import re
 xml = open("jarvis-command-ui.xml", encoding="utf-8").read()
-m = re.search(r'<node[^>]*text="RUN COMMAND"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+m = re.search(r'<node[^>]*text="[Rr][Uu][Nn] [Cc][Oo][Mm][Mm][Aa][Nn][Dd]"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
 if not m:
     raise SystemExit("Run command button is not visible in the overlay UI hierarchy")
 x1,y1,x2,y2 = map(int, m.groups())
@@ -190,7 +205,7 @@ with open("jarvis-send-coordinate.txt", "w") as f:
     f.write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
 PY
 read SEND_X SEND_Y < "$GITHUB_WORKSPACE/jarvis-send-coordinate.txt"
-adb shell input tap "$SEND_X" "$SEND_Y"
+safe_tap "$SEND_X" "$SEND_Y"
 sleep 3
 
 adb logcat -d -t 6000 > "$GITHUB_WORKSPACE/startup-logcat.txt"
