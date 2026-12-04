@@ -2174,3 +2174,210 @@ for rel, markers in required_ru.items():
         if marker not in content:
             raise SystemExit("Russian UI verification failed: " + rel + ": " + marker)
 print("COMPLETE RUSSIAN UI, ANDROID LABELS, VOICE AND AGENT LANGUAGE VERIFIED")
+
+
+
+# Full app discovery, owner-managed blocked-app policy, and bilingual task behavior.
+manifest = Path("source/app/src/main/AndroidManifest.xml")
+ms = manifest.read_text()
+query_permission = '    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />'
+if query_permission not in ms:
+    anchor = '    <uses-permission android:name="android.permission.INTERNET" />'
+    if ms.count(anchor) != 1:
+        raise SystemExit("Manifest all-app visibility insertion anchor mismatch")
+    ms = ms.replace(anchor, anchor + "\n" + query_permission, 1)
+manifest.write_text(ms)
+
+accessibility_xml = Path("source/app/src/main/res/xml/accessibility_service_config.xml")
+ax = accessibility_xml.read_text()
+if 'android:canRetrieveWindowContent="true"' not in ax:
+    raise SystemExit("Accessibility window-content permission missing")
+if 'android:canTakeScreenshot="true"' not in ax:
+    ax = ax.replace('android:canRetrieveWindowContent="true"',
+                    'android:canRetrieveWindowContent="true"\n    android:canTakeScreenshot="true"', 1)
+if 'android:accessibilityFlags="' in ax:
+    ax = re.sub(
+        r'android:accessibilityFlags="([^"]*)"',
+        lambda m: 'android:accessibilityFlags="' + "|".join(dict.fromkeys(
+            m.group(1).split("|") + ["flagRetrieveInteractiveWindows", "flagReportViewIds", "flagIncludeNotImportantViews"]
+        )) + '"',
+        ax, count=1
+    )
+else:
+    raise SystemExit("Accessibility interactive-window flags missing")
+accessibility_xml.write_text(ax)
+
+policy_path = Path("source/app/src/main/java/com/openjarvis/agent/AppAccessPolicy.kt")
+policy_path.write_text(r'''package com.openjarvis.agent
+
+import android.content.Context
+
+/**
+ * Owner-controlled app deny list. It is enforced by the executor, not only by
+ * the language model. WhatsApp is protected by default as requested.
+ */
+object AppAccessPolicy {
+    private const val PREFS = "jarvis_app_access"
+    private const val KEY_BLOCKED = "blocked_packages"
+    private val DEFAULT_BLOCKED = setOf("com.whatsapp")
+
+    fun getBlockedPackages(context: Context): Set<String> {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet(KEY_BLOCKED, null)
+        return (stored?.toSet() ?: DEFAULT_BLOCKED)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
+    fun isBlocked(context: Context, packageName: String): Boolean =
+        packageName.trim().lowercase() in getBlockedPackages(context)
+
+    fun setBlockedPackages(context: Context, packages: Set<String>) {
+        val normalized = packages.map { it.trim().lowercase() }
+            .filter { it.matches(Regex("[a-zA-Z0-9_]+(\\\\.[a-zA-Z0-9_]+)+")) }
+            .toSet()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(KEY_BLOCKED, normalized)
+            .apply()
+    }
+}
+''')
+
+# Make the owner-managed deny list visible and editable in Settings.
+settings = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+ss = settings.read_text()
+if "import androidx.compose.ui.platform.LocalContext" not in ss:
+    ss = ss.replace("package com.openjarvis.ui.settings\n",
+                    "package com.openjarvis.ui.settings\n\nimport androidx.compose.ui.platform.LocalContext\nimport com.openjarvis.agent.AppAccessPolicy\n", 1)
+if "import com.openjarvis.agent.AppAccessPolicy" not in ss:
+    ss = ss.replace("package com.openjarvis.ui.settings\n",
+                    "package com.openjarvis.ui.settings\nimport com.openjarvis.agent.AppAccessPolicy\n", 1)
+state_anchor = '    var sttMode by remember { mutableStateOf("Push to Talk") }'
+if "var blockedPackagesText by remember" not in ss:
+    if ss.count(state_anchor) != 1:
+        raise SystemExit("Settings blocked-app state anchor mismatch")
+    ss = ss.replace(state_anchor, state_anchor + '''
+    val settingsContext = LocalContext.current
+    var blockedPackagesText by remember {
+        mutableStateOf(AppAccessPolicy.getBlockedPackages(settingsContext).joinToString(", "))
+    }''', 1)
+section_anchor = '                SectionLabel("PERMISSIONS")'
+if 'SectionLabel("ЗАПРЕЩЁННЫЕ ПРИЛОЖЕНИЯ")' not in ss:
+    if ss.count(section_anchor) != 1:
+        raise SystemExit("Settings blocked-app section anchor mismatch")
+    blocked_ui = '''                SectionLabel("ЗАПРЕЩЁННЫЕ ПРИЛОЖЕНИЯ")
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                Text(
+                    "Jarvis не будет открывать эти приложения и выполнять в них действия. WhatsApp заблокирован по умолчанию. Указывай package name через запятую.",
+                    color = VoidColor.TextSecondary,
+                    fontSize = 12.sp
+                )
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                OutlinedTextField(
+                    value = blockedPackagesText,
+                    onValueChange = { blockedPackagesText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Пакеты приложений через запятую") },
+                    minLines = 2
+                )
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                Button(onClick = {
+                    AppAccessPolicy.setBlockedPackages(
+                        settingsContext,
+                        blockedPackagesText.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+                    )
+                    blockedPackagesText = AppAccessPolicy.getBlockedPackages(settingsContext).joinToString(", ")
+                }) {
+                    Text("Сохранить запреты")
+                }
+                
+                Spacer(modifier = Modifier.height(28.dp))
+                
+'''
+    ss = ss.replace(section_anchor, blocked_ui + section_anchor, 1)
+settings.write_text(ss)
+
+# Enforce the deny list before app launch and before any interaction with a blocked foreground app.
+agent = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+ag = agent.read_text()
+if "BLOCKED APPS: {BLOCKED_APPS}" not in ag:
+    marker = "INSTALLED AI APPS: {AI_APPS}"
+    if ag.count(marker) != 1:
+        raise SystemExit("AgentCore blocked-app prompt anchor mismatch")
+    ag = ag.replace(marker, marker + "\n\nBLOCKED APPS: {BLOCKED_APPS}", 1)
+replace_anchor = '.replace("{AI_APPS}", getInstalledAIApps())'
+replace_value = replace_anchor + '\n                    .replace("{BLOCKED_APPS}", AppAccessPolicy.getBlockedPackages(context).joinToString(", "))'
+if replace_anchor in ag:
+    ag = ag.replace(replace_anchor, replace_value, 1)
+elif replace_value not in ag:
+    raise SystemExit("AgentCore blocked-app context replacement anchor mismatch")
+open_anchor = 'packageName.isNullOrBlank() -> "App not found: " + (action.label ?: "unknown")'
+open_value = open_anchor + '\n                            packageName?.let { AppAccessPolicy.isBlocked(context, it) } == true -> "Opening blocked app is disabled by owner: " + packageName'
+if open_anchor in ag:
+    ag = ag.replace(open_anchor, open_value, 1)
+elif open_value not in ag:
+    raise SystemExit("AgentCore OPEN_APP deny-list enforcement anchor mismatch")
+interaction_anchor = '''                val service = JarvisAccessibilityService.instance
+                when (action.action) {'''
+interaction_value = '''                val service = JarvisAccessibilityService.instance
+                val blockedForeground = service?.activePackageName()?.let { AppAccessPolicy.isBlocked(context, it) } == true
+                if (blockedForeground && action.action !in setOf(
+                    Action.OPEN_APP, Action.PRESS_HOME, Action.PRESS_RECENTS, Action.PRESS_BACK
+                )) {
+                    "Interaction blocked by owner app restrictions"
+                } else when (action.action) {'''
+if interaction_anchor in ag:
+    ag = ag.replace(interaction_anchor, interaction_value, 1)
+elif "val blockedForeground = service?.activePackageName()" not in ag:
+    raise SystemExit("AgentCore blocked foreground app guard anchor mismatch")
+agent.write_text(ag)
+
+# Accessibility must identify the foreground package to enforce blocked-app restrictions.
+service = Path("source/app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
+sv = service.read_text()
+if "fun activePackageName(): String?" not in sv:
+    anchor = "    companion object {"
+    method = '''    fun activePackageName(): String? {
+        val root = rootInActiveWindow ?: return null
+        return try { root.packageName?.toString() } finally { root.recycle() }
+    }
+
+'''
+    if sv.count(anchor) != 1:
+        raise SystemExit("Accessibility active-package method anchor mismatch")
+    sv = sv.replace(anchor, method + anchor, 1)
+service.write_text(sv)
+
+# Owner-facing speech stays Russian; client-facing content follows the recipient's language.
+agent = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+ag = agent.read_text()
+language_rule = "- LANGUAGE: Understand Russian naturally, including colloquial phrasing and speech-recognition errors. Interpret the user's intent in Russian. Keep the required action JSON schema and action names in English, but preserve Russian text values exactly. User-facing explanations and spoken responses must be in Russian unless the user explicitly requests another language."
+target_rule = "- LANGUAGE SEPARATION: Always speak to and understand the owner in Russian. When composing messages, proposals, emails, or deliverables for clients, use the recipient's language; use English by default for international freelance clients unless their conversation uses another language. This never changes the owner's Russian voice interface or spoken responses."
+if target_rule not in ag:
+    if language_rule not in ag:
+        raise SystemExit("AgentCore Russian owner-language rule missing")
+    ag = ag.replace(language_rule, language_rule + "\n" + target_rule, 1)
+agent.write_text(ag)
+
+# Keep settings and policy behavior auditable at build time.
+assert 'android.permission.QUERY_ALL_PACKAGES' in manifest.read_text()
+assert 'android:canTakeScreenshot="true"' in accessibility_xml.read_text()
+assert 'flagRetrieveInteractiveWindows' in accessibility_xml.read_text()
+assert 'com.whatsapp' in policy_path.read_text()
+assert 'AppAccessPolicy.isBlocked(context, it)' in agent.read_text()
+assert 'Opening blocked app is disabled by owner' in agent.read_text()
+assert target_rule in agent.read_text()
+assert 'Сохранить запреты' in settings.read_text()
+print("ALL_INSTALLED_LAUNCHER_APPS_QUERY_PERMISSION_CONNECTED")
+print("FULL_ACCESSIBILITY_WINDOW_CONTENT_AND_SCREENSHOT_CAPABILITIES_DECLARED")
+print("OWNER_APP_DENYLIST_ENFORCED_FOR_LAUNCH_AND_INTERACTION")
+print("WHATSAPP_BLOCKED_BY_DEFAULT")
+print("CLIENT_LANGUAGE_SEPARATED_FROM_OWNER_RUSSIAN_VOICE")
