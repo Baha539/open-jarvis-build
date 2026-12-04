@@ -373,7 +373,7 @@ s = s[:permission_start] + permission_check_replacement + s[permission_end:]
 
 
 permission_original = "                val accessibilityEnabled = isAccessibilityServiceEnabled()\n                val overlayEnabled = Settings.canDrawOverlays(this)"
-permission_patched = "                val accessibilityEnabled = remember(permissionRefresh) { isAccessibilityServiceEnabled() }\n                val overlayEnabled = remember(permissionRefresh) { Settings.canDrawOverlays(this) }"
+permission_patched = "                val permissionRevisionValue = permissionRevision.intValue\n                val accessibilityEnabled = remember(permissionRevisionValue) { isAccessibilityServiceEnabled() }\n                val overlayEnabled = remember(permissionRevisionValue) { Settings.canDrawOverlays(this) }"
 if s.count(permission_original) == 1:
     s = s.replace(permission_original, permission_patched, 1)
 elif s.count(permission_patched) == 1:
