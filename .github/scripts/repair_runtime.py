@@ -2647,10 +2647,6 @@ if "paused; needs attention:" not in s:
 """,
         1
     )
-if error_anchor in s:
-    s = s.replace(error_anchor, error_add, 1)
-elif "paused; needs attention:" not in s:
-    raise SystemExit("AgentCore interrupted-task persistence anchor mismatch")
 complete_anchor = "                        analysisEngine.analyzeLastTask()"
 complete_add = """                        analysisEngine.analyzeLastTask()
                         activeTaskRecordId?.let { graphifyRepo.completeTask(it) }
