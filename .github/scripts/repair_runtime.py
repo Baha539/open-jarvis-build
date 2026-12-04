@@ -739,7 +739,7 @@ if 'run_command  → {"action":"run_command"' not in s:
     s = s.replace('read_screen  → {"action":"read_screen"}',
         'run_command  → {"action":"run_command","value":"shell command","outputKey":"command_output"}\nread_screen  → {"action":"read_screen"}', 1)
 s = s.replace("- Use ai_prompt to delegate complex reasoning to installed AI apps",
-    "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code\n- Use ai_prompt to delegate complex reasoning to installed AI apps", 1)
+    "- Use run_command for Termux shell, SSH and GitHub CLI tasks; store ordinary stdout/stderr in outputKey and verify exit code\n- For GitHub tasks use gh in Termux: check gh auth status first; if missing, run pkg install -y gh git. If unauthenticated, stop and ask the owner to complete gh auth login --hostname github.com --git-protocol https --web interactively in Termux; never request, print or paste a token into chat.\n- For code changes, inspect repository and git status, create a feature branch, make a minimal patch, run relevant tests, and summarize the diff. Ask before pushing, creating/merging a PR, publishing a release, deleting a repository/branch, or changing secrets/workflows. Never force-push or bypass branch protections.\n- Use ai_prompt to delegate complex reasoning to installed AI apps", 1)
 run_case = '''                    Action.RUN_COMMAND -> {
                         val command = workingMemory.interpolate(action.value ?: "")
                         if (command.isBlank()) "run_command has no command value" else {
@@ -756,12 +756,23 @@ run_case = '''                    Action.RUN_COMMAND -> {
                                 result.errorCode != -1 -> "Termux internal error: " + result.errorMessage
                                 result.exitCode != 0 -> "Termux command exited with code " + result.exitCode + ": " + output.take(1200)
                                 command.contains("setup-qwen3-termux.sh") && output.contains("QWEN3_READY") -> {
-                                    val qwenTest = CustomProvider("http://127.0.0.1:8080/v1", "", "Qwen3-0.6B").testConnection()
-                                    if (qwenTest.isSuccess) {
-                                        universalAdapter.saveSettings("Qwen 3 (EC2)", "http://127.0.0.1:8080/v1", "", "Qwen3-0.6B")
-                                        null
+                                    // Read the LiteLLM client key over SSH; never put it in task memory or model context.
+                                    val keyRead = TermuxRunner.run(
+                                        context,
+                                        "ssh -i \\\"\\$HOME/Bot-Key.pem\\\" -o BatchMode=yes -o StrictHostKeyChecking=accept-new ec2-user@63.180.210.173 \\\"grep '^[[:space:]]*master_key:' /home/ec2-user/litellm_config.yaml | head -1 | cut -d: -f2- | xargs\\\"",
+                                        20000L
+                                    )
+                                    val masterKey = keyRead.stdout.trim()
+                                    if (keyRead.errorCode != -1 || keyRead.exitCode != 0 || masterKey.isBlank() || masterKey.any { it.isWhitespace() }) {
+                                        "SSH tunnel is ready, but Jarvis could not securely read the LiteLLM access key from EC2."
                                     } else {
-                                        "Qwen3 tunnel is running, but the OpenAI-compatible API test failed: " + (qwenTest.exceptionOrNull()?.message ?: "unknown error")
+                                        val qwenTest = CustomProvider("http://127.0.0.1:8080/v1", masterKey, "qwen3").testConnection()
+                                        if (qwenTest.isSuccess) {
+                                            universalAdapter.saveSettings("Qwen 3 (EC2)", "http://127.0.0.1:8080/v1", masterKey, "qwen3")
+                                            null
+                                        } else {
+                                            "Qwen proxy connection test failed: " + (qwenTest.exceptionOrNull()?.message ?: "unknown error")
+                                        }
                                     }
                                 }
                                 else -> null
@@ -826,7 +837,7 @@ s = s.replace('"Local (LlamaCpp)"\n        )', '"Local (LlamaCpp)",\n           
 s = s.replace('            "Custom" -> CustomProvider(baseUrl, apiKey, model)',
               '            "Qwen 3 (EC2)" -> CustomProvider(baseUrl, apiKey, model)\n            "Custom" -> CustomProvider(baseUrl, apiKey, model)', 1)
 s = s.replace('            "Ollama (Local)" -> "llama3"',
-              '            "Ollama (Local)" -> "llama3"\n            "Qwen 3 (EC2)" -> "Qwen3-0.6B"', 1)
+              '            "Ollama (Local)" -> "llama3"\n            "Qwen 3 (EC2)" -> "qwen3"', 1)
 p.write_text(s)
 
 p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
@@ -838,7 +849,7 @@ s = s.replace('''        showBaseUrlField = selectedProvider == "Custom" || sele
 '''        showBaseUrlField = selectedProvider == "Custom" || selectedProvider == "Qwen 3 (EC2)"
         if (selectedProvider == "Qwen 3 (EC2)") {
             if (baseUrl.isBlank()) baseUrl = "http://127.0.0.1:8080/v1"
-            if (model.isBlank() || model == "llama-3.1-70b-versatile") model = "Qwen3-0.6B"
+            if (model.isBlank() || model == "llama-3.1-70b-versatile") model = "qwen3"
         }
     }''', 1)
 # Pass the selected provider instead of silently saving every provider as Groq.
@@ -1016,7 +1027,7 @@ method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
                     """(^|[;&|]\s*)(rm\s+-rf|mkfs(\.|\s)|dd\s+if=|shutdown|reboot|poweroff|wipefs|fdisk|parted\s|chmod\s+-r\s+777)"""
                 )
                 val externalCommit = Regex(
-                    """\b(git\s+push|npm\s+publish|cargo\s+publish|aws\s+.*\b(delete|terminate|revoke)\b|kubectl\s+delete|terraform\s+destroy)\b"""
+                    """\b(git\s+push|gh\s+pr\s+(create|merge|close)|gh\s+release\s+create|gh\s+repo\s+delete|gh\s+secret\s+(set|delete)|npm\s+publish|cargo\s+publish|aws\s+.*\b(delete|terminate|revoke)\b|kubectl\s+delete|terraform\s+destroy)\b"""
                 )
                 destructive.containsMatchIn(command) || externalCommit.containsMatchIn(command)
             }
@@ -1174,7 +1185,7 @@ if "import com.openjarvis.llm.providers.CustomProvider" not in s:
                   "import com.openjarvis.bridge.TermuxRunner\nimport com.openjarvis.llm.providers.CustomProvider", 1)
 s = s.replace(
     "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code",
-    "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code\n- If the user explicitly asks to set up Qwen3 on EC2, run: curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-autonomy-task-recovery/scripts/setup-qwen3-termux.sh | bash ; set timeout_ms to 900000 and outputKey to qwen3_setup",
+    "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code\n- If the user explicitly asks to connect Qwen3 to the existing EC2 LiteLLM service, run: curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-autonomy-task-recovery/scripts/setup-qwen3-termux.sh | bash ; set timeout_ms to 900000 and outputKey to qwen3_setup. This creates only an SSH tunnel to EC2 port 4040; never run the legacy local llama.cpp setup.\n- If the user explicitly asks to connect GitHub, run: curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-autonomy-task-recovery/scripts/setup-github-termux.sh | bash ; if it reports GITHUB_AUTH_REQUIRED, guide the owner through interactive browser authorization in Termux.",
     1
 )
 p.write_text(s)
