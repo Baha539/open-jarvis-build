@@ -1088,9 +1088,18 @@ jobs:
             echo "$JARVIS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/jarvis-release.jks"
             export JARVIS_KEYSTORE_PATH="$RUNNER_TEMP/jarvis-release.jks"
             echo "JARVIS_KEYSTORE_PATH=$JARVIS_KEYSTORE_PATH" >> "$GITHUB_ENV"
-            echo "PERSISTENT_KEY_ENABLED: debug and release APKs will share the same signing key"
+            echo "JARVIS_SIGNING_MODE=persistent" >> "$GITHUB_ENV"
+            echo "PERSISTENT_KEY_ENABLED"
           else
-            echo "PERSISTENT_KEY_MISSING: this build is test-only and must not replace an installed app"
+            STORE_PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/jarvis-ephemeral.jks" -storetype JKS -storepass "$STORE_PASS" -keypass "$STORE_PASS" -alias jarvis-ephemeral -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Jarvis Temporary Build"
+            chmod 600 "$RUNNER_TEMP/jarvis-ephemeral.jks"
+            echo "JARVIS_KEYSTORE_PATH=$RUNNER_TEMP/jarvis-ephemeral.jks" >> "$GITHUB_ENV"
+            echo "JARVIS_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_ALIAS=jarvis-ephemeral" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "JARVIS_SIGNING_MODE=ephemeral" >> "$GITHUB_ENV"
+            echo "EPHEMERAL_SIGNING_KEY_CREATED_ON_GITHUB_RUNNER"
           fi
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/previous-debug.apk"
@@ -1108,25 +1117,36 @@ jobs:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          if [[ -z "$JARVIS_KEYSTORE_BASE64" || -z "$JARVIS_KEYSTORE_PASSWORD" || -z "$JARVIS_KEY_ALIAS" || -z "$JARVIS_KEY_PASSWORD" ]]; then
+          if [[ -z "${JARVIS_KEYSTORE_PATH:-}" ]]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "SIGNED_RELEASE_SKIPPED: persistent Android signing secrets are not configured"
-            exit 0
+            echo "APK_SIGNING_KEY_NOT_AVAILABLE"
+            exit 1
           fi
-          echo "$JARVIS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/jarvis-release.jks"
-          export JARVIS_KEYSTORE_PATH="$RUNNER_TEMP/jarvis-release.jks"
           NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
           mkdir -p app/build/outputs/apk/release
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/open-jarvis.apk
-          echo "tag=v$NEXT_VERSION" >> "$GITHUB_OUTPUT"
-          echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
+            echo "tag=v$NEXT_VERSION" >> "$GITHUB_OUTPUT"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "PERSISTENTLY_SIGNED_RELEASE_READY"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "TEMPORARILY_SIGNED_APK_READY: no public updater release will be published with a one-run key"
+          fi
       - name: Upload APK
         if: always() && hashFiles('source/app/build/outputs/apk/debug/app-debug.apk') != ''
         uses: actions/upload-artifact@v4
         with:
           name: open-jarvis-debug-apk
           path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Upload signed release APK
+        if: always() && hashFiles('source/app/build/outputs/apk/release/open-jarvis.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-signed-release-apk
+          path: source/app/build/outputs/apk/release/open-jarvis.apk
           if-no-files-found: error
       - name: Enable KVM for Android emulator
         run: |
