@@ -5,6 +5,17 @@ p = root / "app/build.gradle"
 s = p.read_text()
 s, n = re.subn(r'versionCode 1\s+versionName "1\.0\.0"', 'versionCode (project.findProperty("JARVIS_VERSION_CODE") ?: "1").toString().toInteger()\n        versionName "1.0." + (project.findProperty("JARVIS_VERSION_CODE") ?: "1")', s, count=1)
 if n != 1: raise SystemExit("Gradle version anchor mismatch")
+if "signingConfigs {" not in s:
+ s=s.replace("    buildTypes {", """    signingConfigs {
+        release {
+            storeFile file(System.getenv("JARVIS_KEYSTORE_PATH") ?: "missing-release-key.jks")
+            storePassword System.getenv("JARVIS_KEYSTORE_PASSWORD") ?: ""
+            keyAlias System.getenv("JARVIS_KEY_ALIAS") ?: ""
+            keyPassword System.getenv("JARVIS_KEY_PASSWORD") ?: ""
+        }
+    }
+    buildTypes {""", 1)
+s=s.replace("        release {\n            minifyEnabled true", "        release {\n            signingConfig signingConfigs.release\n            minifyEnabled true", 1)
 p.write_text(s)
 p = root / "app/src/main/AndroidManifest.xml"
 s = p.read_text()
