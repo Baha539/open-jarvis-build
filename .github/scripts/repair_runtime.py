@@ -1962,6 +1962,12 @@ ui_translations = {
         '"Home"': '"Главная"',
         '"Tasks"': '"Задачи"',
         '"Settings"': '"Настройки"',
+        '"TELL JARVIS"': '"СКАЖИТЕ ДЖАРВИСУ"',
+        '"Run task"': '"Выполнить задачу"',
+        '"Start Jarvis / Termux bridge"': '"Запустить мост Jarvis / Termux"',
+        '"Stop task"': '"Остановить задачу"',
+        '"Ready"': '"Готов"',
+
         '"now"': '"сейчас"'
     },
     "app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt": {
@@ -2000,7 +2006,7 @@ ui_translations = {
         '"✓ saved"': '"✓ сохранено"'
     },
     "app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt": {
-        '"JARVIS"': '"ДЖАРВИС"',
+        '"JARVIS"': '"JARVIS"',
         '"Collapse"': '"Свернуть"',
         '"_ ready for command"': '"_ ожидаю команду"',
         '"Voice input"': '"Голосовой ввод"',
