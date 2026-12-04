@@ -720,6 +720,13 @@ assert "EditText(this)" in svc and "Run command" in svc
 assert "commandInput?.isEnabled = false" in svc and "commandInput?.isEnabled = true" in svc
 assert "OVERLAY_ATTACHED_INPUT_READY" in svc and "COMMAND_SUBMITTED" in svc
 assert "voiceManager.initialize()" not in svc
+assert "voiceManager.startListening()" in svc
+assert "voiceManager.setVoiceEnabled(false)" in svc
+assert "voiceCollectJob?.cancel()" in svc
+assert "fun stop(context: Context)" in svc
+assert "isRunning = false" in svc
+assert "OverlayService.stop(this)" in (ROOT/"ui/MainActivity.kt").read_text()
+assert "OverlayService.start(this)" in (ROOT/"ui/MainActivity.kt").read_text()
 assert "onStartBridge = onStartOverlay" in dash or "Button(onClick = onStartOverlay" in dash
 assert "Auto-proceeds in" not in (ROOT/"agent/RiskyActionConfirmation.kt").read_text()
 bridge=(ROOT/"bridge/SocketServer.kt").read_text()
