@@ -32,8 +32,13 @@ for imp in ["import androidx.compose.material3.AlertDialog\n","import androidx.c
     if imp not in s: s=s.replace("import androidx.compose.material3.Icon\n",imp+"import androidx.compose.material3.Icon\n",1)
 sig_anchor="fun FloatingOverlayWidget("
 start=s.index(sig_anchor)
-pos=s.index("    onCollapse: () -> Unit,\n    modifier: Modifier = Modifier\n)",start)
-s=s[:pos]+s[pos:].replace("    onCollapse: () -> Unit,\n    modifier: Modifier = Modifier\n)","    onCollapse: () -> Unit,\n    onApproval: (Boolean) -> Unit = {},\n    modifier: Modifier = Modifier\n)",1)
+sig_end=s.index("\n) {", start)
+sig=s[start:sig_end]
+if "onApproval: (Boolean) -> Unit" not in sig:
+    if "onCollapse: () -> Unit" not in sig:
+        raise SystemExit("FloatingOverlayWidget onCollapse parameter missing")
+    sig=sig.replace("onCollapse: () -> Unit", "onCollapse: () -> Unit,\n    onApproval: (Boolean) -> Unit = {}", 1)
+    s=s[:start]+sig+s[sig_end:]
 if "val confirmationState = agentState as? AgentState.AwaitingConfirmation" not in s:
     s=once(s,"    }\n}\n\n@Composable\nprivate fun CollapsedPill(",
 '''    }
@@ -172,7 +177,7 @@ class OverlayService : Service() {
             background = rounded(Color.rgb(17, 15, 27), dp(18).toFloat())
         }
         val pill = Button(this).apply {
-            text = "JARVIS"
+            text = getString(R.string.jarvis_brand)
             setTextColor(Color.WHITE)
             setOnClickListener {
                 val panel = overlayPanel ?: return@setOnClickListener
@@ -332,6 +337,19 @@ class OverlayService : Service() {
 '''
 p = Path("source/app/src/main/java/com/openjarvis/ui/OverlayService.kt")
 p.write_text(overlay_source)
+
+# These strings are used by the native overlay; keep the UI localizable.
+strings = Path("source/app/src/main/res/values/strings.xml")
+xml = strings.read_text()
+for name, value in (
+    ("jarvis_listening", "Jarvis слушает команды"),
+    ("jarvis_brand", "JARVIS"),
+    ("jarvis_stop", "Выключить Jarvis"),
+):
+    if f'name="{name}"' not in xml:
+        xml = xml.replace("</resources>", f'    <string name="{name}">{value}</string>\n</resources>', 1)
+strings.write_text(xml)
+
 
 p,s=read("ui/dashboard/DashboardScreen.kt")
 if "onStartBridge = onStartOverlay" not in s and 'Button(onClick = onStartOverlay' not in s:
@@ -605,7 +623,7 @@ svc = once(svc,
                 delay(500)
                 if (isRunning) voiceManager.startListening()
             }
-            statusText?.text = "Jarvis слушает команды"
+            statusText?.text = getString(R.string.jarvis_listening)
         } else {
             statusText?.text = "Разреши микрофон для голосового управления"
         }
@@ -655,7 +673,7 @@ send_anchor = '''        panel.addView(send, LinearLayout.LayoutParams(-1, -2))
         root.addView(pill, LinearLayout.LayoutParams(-1, dp(48)))'''
 send_replacement = '''        panel.addView(send, LinearLayout.LayoutParams(-1, -2))
         val stop = Button(this).apply {
-            text = "Выключить Jarvis"
+            text = getString(R.string.jarvis_stop)
             setOnClickListener { stopSelf() }
         }
         panel.addView(stop, LinearLayout.LayoutParams(-1, -2))
