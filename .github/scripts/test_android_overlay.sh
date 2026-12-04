@@ -72,7 +72,27 @@ print("START_BRIDGE_BUTTON_BOUNDS=", bounds)
 open("jarvis-start-coordinate.txt", "w").write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
 PY
 read START_X START_Y < "$GITHUB_WORKSPACE/jarvis-start-coordinate.txt"
-adb shell input tap "$START_X" "$START_Y"
+# ADB can briefly report the freshly booted emulator as offline. Retry the
+# first UI tap after the device is online instead of aborting the whole test.
+safe_tap() {
+  local x="$1" y="$2" attempt
+  for attempt in $(seq 1 8); do
+    adb wait-for-device >/dev/null 2>&1 || true
+    if adb get-state 2>/dev/null | grep -qx device; then
+      echo "UI_TAP_ATTEMPT=$attempt X=$x Y=$y"
+      if adb shell input tap "$x" "$y"; then
+        echo "UI_TAP_SUCCEEDED"
+        return 0
+      fi
+    fi
+    echo "UI_TAP_RETRY=$attempt" >&2
+    adb reconnect offline >/dev/null 2>&1 || true
+    sleep 2
+  done
+  echo "Unable to tap Start Jarvis button after 8 ADB retries" >&2
+  return 1
+}
+safe_tap "$START_X" "$START_Y"
 sleep 3
 sleep 8
 
