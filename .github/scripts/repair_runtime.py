@@ -2537,3 +2537,124 @@ print("AGENTCORE_SCOPE_BOUNDARY_REPAIRED")
 
 
 
+
+
+# Persist unfinished task goals and per-step progress in the existing Room task history.
+# This survives process death and device restarts without a destructive DB reset.
+p = Path("source/app/src/main/java/com/openjarvis/graphify/nodes/TaskNodeDao.kt")
+s = p.read_text()
+dao_anchor = "    @Insert\n    suspend fun insert(taskNode: TaskNode): Long"
+dao_add = """    @Query("SELECT * FROM task_nodes WHERE result LIKE 'IN_PROGRESS:%' ORDER BY timestamp DESC LIMIT 10")
+    suspend fun getUnfinishedTasks(): List<TaskNode>
+
+    @Query("UPDATE task_nodes SET result = :result, timestamp = :timestamp WHERE id = :id")
+    suspend fun updateTaskProgress(id: Long, result: String, timestamp: Long = System.currentTimeMillis())
+
+    @Insert
+    suspend fun insert(taskNode: TaskNode): Long"""
+if dao_anchor in s:
+    s = s.replace(dao_anchor, dao_add, 1)
+elif "suspend fun getUnfinishedTasks()" not in s:
+    raise SystemExit("TaskNodeDao persistent-task anchor mismatch")
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/graphify/GraphifyRepository.kt")
+s = p.read_text()
+repo_anchor = "    suspend fun logTask("
+repo_methods = """    suspend fun beginTask(command: String): Long = withContext(Dispatchers.IO) {
+        taskNodeDao.insert(TaskNode(command = command, result = "IN_PROGRESS: accepted; no steps completed yet"))
+    }
+
+    suspend fun updateTaskProgress(id: Long, progress: String) = withContext(Dispatchers.IO) {
+        taskNodeDao.updateTaskProgress(id, "IN_PROGRESS: " + progress.take(1200))
+    }
+
+    suspend fun completeTask(id: Long, result: String = "completed and verified") = withContext(Dispatchers.IO) {
+        taskNodeDao.updateTaskProgress(id, "COMPLETED: " + result.take(1200))
+    }
+
+    suspend fun logTask("""
+if repo_anchor in s and "suspend fun beginTask(command: String)" not in s:
+    s = s.replace(repo_anchor, repo_methods, 1)
+elif "suspend fun beginTask(command: String)" not in s:
+    raise SystemExit("GraphifyRepository task persistence insertion anchor mismatch")
+memory_anchor = "            val tasks = taskNodeDao.getRecentTasks(10)\n"
+memory_add = """            val tasks = taskNodeDao.getRecentTasks(10)
+            val unfinishedTasks = taskNodeDao.getUnfinishedTasks()
+"""
+if memory_anchor in s:
+    s = s.replace(memory_anchor, memory_add, 1)
+elif "val unfinishedTasks = taskNodeDao.getUnfinishedTasks()" not in s:
+    raise SystemExit("GraphifyRepository persistent memory context anchor mismatch")
+render_anchor = '            sb.appendLine("## Recent Tasks")'
+render_add = """            if (unfinishedTasks.isNotEmpty()) {
+                sb.appendLine("## UNFINISHED TASKS — PERSISTED ACROSS RESTARTS")
+                for (task in unfinishedTasks.take(5)) {
+                    sb.appendLine("- GOAL: \${task.command}")
+                    sb.appendLine("  LAST SAVED PROGRESS: \${task.result}")
+                    sb.appendLine("  Continue from the last verified step; do not repeat completed external actions.")
+                }
+            }
+
+            sb.appendLine("## Recent Tasks")"""
+if render_anchor in s:
+    s = s.replace(render_anchor, render_add, 1)
+elif "## UNFINISHED TASKS — PERSISTED ACROSS RESTARTS" not in s:
+    raise SystemExit("GraphifyRepository persistent context rendering anchor mismatch")
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+field_anchor = "    private var workingMemory = TaskWorkingMemory()"
+if field_anchor in s and "private var activeTaskRecordId: Long?" not in s:
+    s = s.replace(field_anchor, field_anchor + "\n    private var activeTaskRecordId: Long? = null", 1)
+elif "private var activeTaskRecordId: Long?" not in s:
+    raise SystemExit("AgentCore persistent task field anchor mismatch")
+goal_anchor = "                activeTaskGoal = cleanCommand"
+if goal_anchor in s and "activeTaskRecordId = graphifyRepo.beginTask(cleanCommand)" not in s:
+    s = s.replace(goal_anchor, goal_anchor + "\n                activeTaskRecordId = graphifyRepo.beginTask(cleanCommand)", 1)
+elif "activeTaskRecordId = graphifyRepo.beginTask(cleanCommand)" not in s:
+    raise SystemExit("AgentCore task start persistence anchor mismatch")
+step_anchor = '            if (failure != null) failures += "step " + (index + 1) + " (" + action.action + "): " + failure'
+step_add = step_anchor + """
+            activeTaskRecordId?.let {
+                graphifyRepo.updateTaskProgress(
+                    it,
+                    "step " + (index + 1) + "/" + actions.size + " " + action.action +
+                        if (failure == null) " verified" else " failed: " + failure
+                )
+            }"""
+if step_anchor in s:
+    s = s.replace(step_anchor, step_add, 1)
+elif "graphifyRepo.updateTaskProgress(" not in s:
+    raise SystemExit("AgentCore per-step persistence anchor mismatch")
+error_anchor = """                        if (executionError != null) {
+                            graphifyRepo.logTask("""
+error_add = """                        if (executionError != null) {
+                            activeTaskRecordId?.let {
+                                graphifyRepo.updateTaskProgress(it, "paused; needs attention: " + executionError.message)
+                            }
+                            graphifyRepo.logTask("""
+if error_anchor in s:
+    s = s.replace(error_anchor, error_add, 1)
+elif "paused; needs attention:" not in s:
+    raise SystemExit("AgentCore interrupted-task persistence anchor mismatch")
+complete_anchor = "                        analysisEngine.analyzeLastTask()"
+complete_add = """                        analysisEngine.analyzeLastTask()
+                        activeTaskRecordId?.let { graphifyRepo.completeTask(it) }
+                        activeTaskRecordId = null"""
+if complete_anchor in s:
+    s = s.replace(complete_anchor, complete_add, 1)
+elif "graphifyRepo.completeTask(it)" not in s:
+    raise SystemExit("AgentCore completed-task persistence anchor mismatch")
+persist_prompt_rule = "- PERSISTENT TASK MEMORY: unfinished goals and the last verified step are stored locally across app/process/device restarts. If the user says continue/resume or refers to an unfinished goal, resume from its saved progress and do not repeat completed external actions."
+if persist_prompt_rule not in s:
+    prompt_marker = "private val systemPrompt"
+    prompt_start = s.find(prompt_marker)
+    triple_start = s.find('"""', prompt_start)
+    triple_end = s.find('""".trimIndent()', triple_start + 3)
+    if prompt_start < 0 or triple_start < 0 or triple_end < 0:
+        raise SystemExit("AgentCore persistent-memory prompt anchor mismatch")
+    s = s[:triple_end] + "\n" + persist_prompt_rule + "\n" + s[triple_end:]
+p.write_text(s)
+print("PERSISTENT_TASK_MEMORY_AND_STEP_PROGRESS_PATCHED")
