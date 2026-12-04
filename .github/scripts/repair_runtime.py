@@ -1274,7 +1274,8 @@ for imp in imports:
     if imp not in s:
         s = s.replace("import android.accessibilityservice.AccessibilityService\n",
                       "import android.accessibilityservice.AccessibilityService\n" + imp + "\n", 1)
-method = r'''    suspend fun captureScreenshotBase64(): String {
+method = r'''    @android.annotation.TargetApi(30)
+    suspend fun captureScreenshotBase64(): String {
         if (Build.VERSION.SDK_INT < 30) {
             throw UnsupportedOperationException("Android 11 or later is required for accessibility screenshot capture")
         }
@@ -1751,6 +1752,8 @@ print("SELECTIVE AUTONOMOUS-ACTION APPROVAL POLICY VERIFIED")
 # Keep private app data out of Android cloud/device-transfer backups.
 manifest = Path("source/app/src/main/AndroidManifest.xml")
 ms = manifest.read_text()
+# BIND_ACCESSIBILITY_SERVICE belongs on the service declaration, not in uses-permission.
+ms = ms.replace('    <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" />\n', '')
 if 'android:allowBackup="true"' in ms:
     if ms.count('android:allowBackup="true"') != 1:
         raise SystemExit("Manifest allowBackup anchor is ambiguous")
@@ -2183,11 +2186,19 @@ print("COMPLETE RUSSIAN UI, ANDROID LABELS, VOICE AND AGENT LANGUAGE VERIFIED")
 manifest = Path("source/app/src/main/AndroidManifest.xml")
 ms = manifest.read_text()
 query_permission = '    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />'
-if query_permission not in ms:
-    anchor = '    <uses-permission android:name="android.permission.INTERNET" />'
-    if ms.count(anchor) != 1:
-        raise SystemExit("Manifest all-app visibility insertion anchor mismatch")
-    ms = ms.replace(anchor, anchor + "\n" + query_permission, 1)
+if query_permission in ms:
+    ms = ms.replace(query_permission + "\n", "")
+    ms = ms.replace(query_permission, "")
+queries_block = '''
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+'''
+if "<queries>" not in ms:
+    ms = ms.replace("</manifest>", queries_block + "</manifest>", 1)
 manifest.write_text(ms)
 
 accessibility_xml = Path("source/app/src/main/res/xml/accessibility_service_config.xml")
@@ -2373,7 +2384,9 @@ if target_rule not in ag:
 agent.write_text(ag)
 
 # Keep settings and policy behavior auditable at build time.
-assert 'android.permission.QUERY_ALL_PACKAGES' in manifest.read_text()
+assert 'android.permission.QUERY_ALL_PACKAGES' not in manifest.read_text()
+assert '<queries>' in manifest.read_text()
+assert 'android.intent.category.LAUNCHER' in manifest.read_text()
 assert 'android:canTakeScreenshot="true"' in accessibility_xml.read_text()
 assert 'flagRetrieveInteractiveWindows' in accessibility_xml.read_text()
 assert 'com.whatsapp' in policy_path.read_text()
@@ -2435,6 +2448,12 @@ print("DASHBOARD_START_STOP_AND_COMMANDS_LOCALIZED_RUSSIAN")
 # Android 14+ requires an explicit microphone foreground-service type.
 manifest = Path("source/app/src/main/AndroidManifest.xml")
 ms = manifest.read_text()
+data_sync_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />'
+if data_sync_permission not in ms:
+    anchor = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />'
+    if ms.count(anchor) != 1:
+        raise SystemExit("Data sync foreground-service permission anchor mismatch")
+    ms = ms.replace(anchor, anchor + "\n" + data_sync_permission, 1)
 mic_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />'
 if mic_permission not in ms:
     anchor = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />'
