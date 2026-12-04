@@ -1709,10 +1709,16 @@ else:
 # Universal owner approval replaces keyword-based confirmation classification.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
-if "private fun requiresUserConfirmation(action: Action): Boolean" not in s or "Individual actions do not trigger additional confirmation prompts." not in s or "return true" not in s:
-    raise SystemExit("Universal owner-approval policy missing from AgentCore")
+approval_start = s.find("private fun requiresUserConfirmation(action: Action): Boolean")
+approval_end = s.find("fun confirmPendingTask(confirmed: Boolean)", approval_start)
+approval_body = s[approval_start:approval_end] if approval_start >= 0 and approval_end > approval_start else ""
+if not all(marker in approval_body for marker in (
+    "Keep ordinary research", "Action.RUN_COMMAND ->", "Action.TAP, Action.LONG_PRESS",
+    "destructive.containsMatchIn(command)", "else -> false"
+)):
+    raise SystemExit("Selective autonomous-action approval policy missing from AgentCore")
 p.write_text(s)
-print("ONE-TIME OWNER APPROVAL POLICY VERIFIED")
+print("SELECTIVE AUTONOMOUS-ACTION APPROVAL POLICY VERIFIED")
 
 # Keep private app data out of Android cloud/device-transfer backups.
 manifest = Path("source/app/src/main/AndroidManifest.xml")
