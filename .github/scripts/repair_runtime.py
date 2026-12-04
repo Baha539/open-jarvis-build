@@ -2254,17 +2254,16 @@ if "import androidx.compose.ui.platform.LocalContext" not in ss:
 if "import com.openjarvis.agent.AppAccessPolicy" not in ss:
     ss = ss.replace("package com.openjarvis.ui.settings\n",
                     "package com.openjarvis.ui.settings\nimport com.openjarvis.agent.AppAccessPolicy\n", 1)
-state_anchor = '    var selectedProvider by remember { mutableStateOf(initialProvider) }'
-if ss.count(state_anchor) != 1:
-    state_anchor = '    var selectedProvider by remember { mutableStateOf("Groq") }'
+state_anchor = '    val scrollState = rememberScrollState()'
 if "var blockedPackagesText by remember" not in ss:
     if ss.count(state_anchor) != 1:
         raise SystemExit("Settings blocked-app state anchor mismatch")
-    ss = ss.replace(state_anchor, state_anchor + '''
-    val settingsContext = LocalContext.current
+    ss = ss.replace(state_anchor, '''    val settingsContext = LocalContext.current
     var blockedPackagesText by remember {
         mutableStateOf(AppAccessPolicy.getBlockedPackages(settingsContext).joinToString(", "))
-    }''', 1)
+    }
+    
+''' + state_anchor, 1)
 section_anchor = '                SectionLabel("PERMISSIONS")'
 if 'SectionLabel("ЗАПРЕЩЁННЫЕ ПРИЛОЖЕНИЯ")' not in ss:
     if ss.count(section_anchor) != 1:
