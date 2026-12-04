@@ -930,6 +930,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          : "Keep the verification and Russian UI edits in one Python heredoc"
           python3 - <<'PY'
           from pathlib import Path
 
