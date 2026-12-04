@@ -2657,7 +2657,12 @@ if complete_anchor in s and "graphifyRepo.completeTask(it)" not in s:
         complete_anchor + "\n                        activeTaskRecordId?.let { graphifyRepo.completeTask(it) }\n                        activeTaskRecordId = null",
         1
     )
-persist_prompt_rule = "- PERSISTENT TASK MEMORY: unfinished goals and the last verified step are stored locally across app/process/device restarts. If the user says continue/resume or refers to an unfinished goal, resume from its saved progress and do not repeat completed external actions."
+persist_prompt_rule = """- PERSISTENT TASK MEMORY: unfinished goals and the last verified step are stored locally across app/process/device restarts. If the user says continue/resume or refers to an unfinished goal, resume from its saved progress and do not repeat completed external actions.
+- AUTONOMOUS EXECUTION LOOP: For a multi-step task, maintain an explicit ordered plan. Execute one bounded step at a time, inspect its actual result, and update persistent progress only after verification. Never mark a step complete merely because a command was issued.
+- FAILURE-DRIVEN REPAIR: When a command, build, test, or validation fails, capture the exact error and relevant logs; identify the failing file/symbol and root cause; propose the smallest safe patch; apply it only in the isolated disposable GitHub Actions runner; rerun the narrow failing check, then the full relevant test/lint/build suite. Repeat this diagnose→patch→test cycle up to 3 attempts per distinct failure. If still failing, stop and report the exact blocker rather than looping or claiming success.
+- CODE CHANGE VERIFICATION: Before applying a runner-produced patch, inspect its diff, reject unrelated/generated/secret-bearing changes, and confirm it touches only the intended project. After applying, run formatting, unit tests, lint, and the requested build. Preserve test failures; never delete or skip a failing test merely to get a green build.
+- EVIDENCE-BASED COMPLETION: Report each action as verified only when its exit status and expected output are observed. Distinguish passed, failed, skipped, and not run. Do not claim an APK is installable until package name, version, signature, and artifact existence have been checked.
+- OWNER APPROVAL: Ask the owner before publishing code, changing remote state, installing an APK, accessing credentials, or performing irreversible/destructive actions. Never put credentials, signing keys, personal data, or tokens in task files, commits, logs, or runner artifacts."""
 if persist_prompt_rule not in s:
     prompt_marker = "private val systemPrompt"
     prompt_start = s.find(prompt_marker)
