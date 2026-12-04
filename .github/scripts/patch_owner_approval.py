@@ -372,8 +372,8 @@ permission_check_replacement = '''    private fun isAccessibilityServiceEnabled(
 s = s[:permission_start] + permission_check_replacement + s[permission_end:]
 
 
-permission_plain = "                val accessibilityEnabled = isAccessibilityServiceEnabled()" + "\\n" + "                val overlayEnabled = Settings.canDrawOverlays(this)"
-permission_refreshed = "                val accessibilityEnabled = remember(permissionRefresh) { isAccessibilityServiceEnabled() }" + "\\n" + "                val overlayEnabled = remember(permissionRefresh) { Settings.canDrawOverlays(this) }"
+permission_plain = "                val accessibilityEnabled = isAccessibilityServiceEnabled()" + "\n" + "                val overlayEnabled = Settings.canDrawOverlays(this)"
+permission_refreshed = "                val accessibilityEnabled = remember(permissionRefresh) { isAccessibilityServiceEnabled() }" + "\n" + "                val overlayEnabled = remember(permissionRefresh) { Settings.canDrawOverlays(this) }"
 if permission_plain in s:
     s = once(s, permission_plain, permission_refreshed, "permission state recomposition")
 elif permission_refreshed in s:
