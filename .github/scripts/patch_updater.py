@@ -183,15 +183,18 @@ class JarvisUpdateWorker(appContext: Context, params: WorkerParameters) : Corout
 
 p = root / "app/src/main/java/com/openjarvis/ui/MainActivity.kt"
 s = p.read_text()
-permission_anchor = "        super.onCreate(savedInstanceState)\\n"
 permission_request = """        if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8101)
         }
 """
 if "POST_NOTIFICATIONS), 8101" not in s:
-    if s.count(permission_anchor) != 1: raise SystemExit("MainActivity notification permission anchor mismatch")
-    s = s.replace(permission_anchor, permission_anchor + permission_request, 1)
+    marker = "super.onCreate(savedInstanceState)"
+    at = s.find(marker)
+    if at < 0: raise SystemExit("MainActivity onCreate anchor missing")
+    end = s.find("\\n", at)
+    if end < 0: raise SystemExit("MainActivity onCreate line ending missing")
+    s = s[:end + 1] + permission_request + s[end + 1:]
 if "import com.openjarvis.AppUpdateManager" not in s:
     s = s.replace("package com.openjarvis.ui\n", "package com.openjarvis.ui\n\nimport com.openjarvis.AppUpdateManager\nimport com.openjarvis.JarvisUpdateWorker\nimport androidx.work.Constraints\nimport androidx.work.ExistingPeriodicWorkPolicy\nimport androidx.work.NetworkType\nimport androidx.work.PeriodicWorkRequestBuilder\nimport androidx.work.WorkManager\nimport java.util.concurrent.TimeUnit\n", 1)
 old = """        setContent {
