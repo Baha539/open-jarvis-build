@@ -616,7 +616,7 @@ svc = once(svc,
     "service start command")
 svc = once(svc,
     "        stateCollectJob?.cancel()\n",
-    "        isRunning = false\n        voiceCollectJob?.cancel()\n        voiceManager.setVoiceEnabled(false)\n        stateCollectJob?.cancel()\n",
+    "        isRunning = false\n        agentCore.stopCurrentTask()\n        voiceCollectJob?.cancel()\n        voiceManager.setVoiceEnabled(false)\n        stateCollectJob?.cancel()\n",
     "service shutdown voice stop")
 svc = once(svc,
     "        try { voiceManager.release() } catch (_: Exception) { }",
