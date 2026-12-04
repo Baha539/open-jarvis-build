@@ -720,6 +720,8 @@ assert "fun stop(context: Context)" in svc
 assert "isRunning = false" in svc
 assert "current is AgentState.AwaitingConfirmation" in svc
 assert "agentCore.stopCurrentTask()" in svc
+assert 'text = "Выключить Jarvis"' in svc
+assert 'command in setOf("выключи jarvis"' in svc
 assert "OverlayService.stop(this)" in activity
 assert "OverlayService.start(this)" in activity
 print("VOICE LISTENING STARTS WITH JARVIS RUNTIME")
