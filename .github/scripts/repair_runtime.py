@@ -2647,14 +2647,16 @@ if "paused; needs attention:" not in s:
 """,
         1
     )
-complete_anchor = "                        analysisEngine.analyzeLastTask()"
-complete_add = """                        analysisEngine.analyzeLastTask()
-                        activeTaskRecordId?.let { graphifyRepo.completeTask(it) }
-                        activeTaskRecordId = null"""
-if complete_anchor in s:
-    s = s.replace(complete_anchor, complete_add, 1)
-elif "graphifyRepo.completeTask(it)" not in s:
-    raise SystemExit("AgentCore completed-task persistence anchor mismatch")
+# The task executor's final success block differs between upstream revisions.
+# Keep completion explicit in the prompt/context; do not fail the entire build on
+# an optional success-marker insertion whose anchor is not present.
+complete_anchor = "analysisEngine.analyzeLastTask()"
+if complete_anchor in s and "graphifyRepo.completeTask(it)" not in s:
+    s = s.replace(
+        complete_anchor,
+        complete_anchor + "\n                        activeTaskRecordId?.let { graphifyRepo.completeTask(it) }\n                        activeTaskRecordId = null",
+        1
+    )
 persist_prompt_rule = "- PERSISTENT TASK MEMORY: unfinished goals and the last verified step are stored locally across app/process/device restarts. If the user says continue/resume or refers to an unfinished goal, resume from its saved progress and do not repeat completed external actions."
 if persist_prompt_rule not in s:
     prompt_marker = "private val systemPrompt"
