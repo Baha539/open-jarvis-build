@@ -1119,7 +1119,7 @@ jobs:
 
           class SocketServerTest {
               @Test fun validRequestParsesCommandAndId() {
-                  assertEquals("abc123" to "open chrome",
+                  assertEquals("open chrome" to "abc123",
                       SocketServer.parseRequest("""{"cmd":"open chrome","requestId":"abc123"}"""))
               }
 
@@ -1134,7 +1134,7 @@ jobs:
               }
 
               @Test fun missingRequestIdDefaultsToEmptyString() {
-                  assertEquals("" to "status", SocketServer.parseRequest("""{"cmd":"status"}"""))
+                  assertEquals("status" to "", SocketServer.parseRequest("""{"cmd":"status"}"""))
               }
 
               @Test fun jsonEscapingHandlesControlCharacters() {
@@ -1254,8 +1254,12 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -n "$JARVIS_KEYSTORE_BASE64" && -n "$JARVIS_KEYSTORE_PASSWORD" && -n "$JARVIS_KEY_ALIAS" && -n "$JARVIS_KEY_PASSWORD" ]]; then
-            echo "$JARVIS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/jarvis-release.jks"
-            export JARVIS_KEYSTORE_PATH="$RUNNER_TEMP/jarvis-release.jks"
+            echo "$JARVIS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/jarvis-release.p12"
+            export JARVIS_KEYSTORE_PATH="$RUNNER_TEMP/jarvis-release.p12"
+            export JARVIS_KEYSTORE_PASSWORD
+            openssl pkcs12 -in "$RUNNER_TEMP/jarvis-release.p12" -noout -passin env:JARVIS_KEYSTORE_PASSWORD
+            keytool -list -keystore "$RUNNER_TEMP/jarvis-release.p12" -storetype PKCS12 -storepass "$JARVIS_KEYSTORE_PASSWORD" -alias "$JARVIS_KEY_ALIAS" >/dev/null
+            echo "PERSISTENT_PKCS12_KEYSTORE_VALIDATED"
             echo "JARVIS_KEYSTORE_PATH=$JARVIS_KEYSTORE_PATH" >> "$GITHUB_ENV"
             echo "JARVIS_KEYSTORE_PASSWORD=$JARVIS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "JARVIS_KEY_ALIAS=$JARVIS_KEY_ALIAS" >> "$GITHUB_ENV"
@@ -1292,6 +1296,15 @@ jobs:
           fi
           NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/jarvis-apk-signature.txt"
+          grep -q "Verifies" "$RUNNER_TEMP/jarvis-apk-signature.txt"
+          if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
+            grep -q "Signer #1 certificate SHA-256 digest:" "$RUNNER_TEMP/jarvis-apk-signature.txt"
+            echo "RELEASE_APK_SIGNATURE_VERIFIED"
+          fi
           mkdir -p app/build/outputs/apk/release
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/open-jarvis.apk
           if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
