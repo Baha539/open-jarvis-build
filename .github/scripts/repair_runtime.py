@@ -1702,3 +1702,90 @@ print("RETRIED ONE MALFORMED LLM RESPONSE")
 print("PRESERVED EXECUTION FAILURE STATE")
 print("ADDED RUSSIAN HIGH-IMPACT CONFIRMATION TERMS")
 print("DISABLED ANDROID APP DATA BACKUP")
+
+
+# Add bounded autonomous observe -> diagnose -> replan -> retry behavior.
+# Recovery plans are validated and restricted to reversible navigation/observation
+# actions; they cannot silently introduce shell writes, purchases, messages, or trades.
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+if "private var activeTaskGoal: String" not in s:
+    anchor = "    private var workingMemory = TaskWorkingMemory()"
+    if s.count(anchor) != 1:
+        raise SystemExit("Autonomous recovery goal anchor mismatch")
+    s = s.replace(anchor, anchor + '\n    private var activeTaskGoal: String = ""', 1)
+task_reset = "                workingMemory = TaskWorkingMemory()\n                stopRequested = false"
+if s.count(task_reset) == 1:
+    s = s.replace(task_reset, task_reset + "\n                activeTaskGoal = cleanCommand", 1)
+elif "activeTaskGoal = cleanCommand" not in s:
+    raise SystemExit("Autonomous recovery task-goal anchor mismatch")
+
+signature = "    private suspend fun executeActions(actions: List<Action>) {"
+if signature in s:
+    s = s.replace(signature,
+        "    private suspend fun executeActions(actions: List<Action>, recoveryDepth: Int = 0) {", 1)
+elif "executeActions(actions: List<Action>, recoveryDepth: Int = 0)" not in s:
+    raise SystemExit("Autonomous recovery executor signature mismatch")
+
+old_end = """        if (failures.isNotEmpty()) {
+            _state.value = AgentState.Error("Partial execution; remaining steps were attempted. " + failures.joinToString(" | ").take(1800))
+        }"""
+new_end = r'''        if (failures.isNotEmpty()) {
+            if (recoveryDepth < 2 && !stopRequested) {
+                _state.value = AgentState.Running("diagnosing failed steps; recovery " + (recoveryDepth + 1) + "/2")
+                val screenSnapshot = readScreenText().take(6000)
+                val recoveryPrompt = buildString {
+                    append("USER'S ORIGINAL GOAL:\n").append(activeTaskGoal).append("\n\n")
+                    append("FAILED ACTIONS:\n").append(failures.joinToString("\n")).append("\n\n")
+                    append("CURRENT SCREEN:\n").append(screenSnapshot).append("\n\n")
+                    append("Diagnose why the task did not reach its goal. Choose a different supported approach, not the same failed action. ")
+                    append("Return ONLY a JSON array of at most 8 actions. Use only reversible browser/UI actions: open_url, web_search, wait_for, read_screen, extract_text, tap, scroll, swipe, press_back, open_app. ")
+                    append("Do not claim completion. Do not use run_command, type, clear_type, payments, purchases, messages, account changes, or trades in recovery. ")
+                    append("If no safe recovery is possible, return an empty array.")
+                }
+                val recoveryText = universalAdapter.complete(systemPrompt, recoveryPrompt).getOrNull()
+                val recoveryValidation = recoveryText?.let { LLMResponseValidator.validate(it) }
+                val recoveryActions = recoveryValidation?.takeIf { it.isValid }?.actions
+                    ?.filter { it.action in setOf(
+                        Action.OPEN_URL, Action.WEB_SEARCH, Action.WAIT_FOR, Action.READ_SCREEN,
+                        Action.EXTRACT_TEXT, Action.TAP, Action.SCROLL, Action.SWIPE,
+                        Action.PRESS_BACK, Action.OPEN_APP
+                    ) }?.take(8).orEmpty()
+                if (recoveryActions.isNotEmpty()) {
+                    executeActions(recoveryActions, recoveryDepth + 1)
+                    if (_state.value !is AgentState.Error) return
+                }
+            }
+            _state.value = AgentState.Error(
+                "Task not completed after autonomous recovery attempts. " +
+                failures.joinToString(" | ").take(1500)
+            )
+        }'''
+if s.count(old_end) == 1:
+    s = s.replace(old_end, new_end, 1)
+elif "Task not completed after autonomous recovery attempts." not in s:
+    raise SystemExit("Autonomous recovery completion anchor mismatch")
+
+prompt_marker = "private val systemPrompt"
+prompt_start = s.find(prompt_marker)
+if prompt_start < 0:
+    raise SystemExit("Autonomous system prompt declaration missing")
+triple_start = s.find('"""', prompt_start)
+triple_end = s.find('""".trimIndent()', triple_start + 3)
+if triple_start < 0 or triple_end < 0:
+    raise SystemExit("Autonomous system prompt boundaries missing")
+prompt = s[triple_start + 3:triple_end]
+autonomy_rules = [
+    "- AUTONOMOUS TASK OWNERSHIP: treat the user's request as an end goal, not a request for a list of suggestions. Break it into concrete steps and keep working until the goal is verified or a real blocker is reached.",
+    "- After every meaningful browser/UI action, inspect the resulting screen with read_screen or extract_text. Base the next action on observed state, not assumptions.",
+    "- If an action fails or the page differs from expectations, diagnose the cause, choose a different approach, and continue. Never repeat a failed action blindly or report success without evidence.",
+    "- For long tasks, preserve the original goal and progress in working memory. Use available search, browser, Termux/SSH and file tools as appropriate; verify command exit codes and inspect resulting files before claiming a repair.",
+    "- Distinguish research from completion: a task is complete only when its requested end state is observable and verified. If a capability, permission, login, or external approval blocks progress, name the exact blocker and retain the unfinished goal."
+]
+if not all(rule in prompt for rule in autonomy_rules):
+    prompt = prompt.rstrip() + "\n" + "\n".join(rule for rule in autonomy_rules if rule not in prompt) + "\n"
+s = s[:triple_start + 3] + prompt + s[triple_end:]
+p.write_text(s)
+print("AUTONOMOUS TASK LOOP: OBSERVE -> DIAGNOSE -> REPLAN -> RETRY (MAX 2 RECOVERY ROUNDS)")
+print("RECOVERY ACTIONS VALIDATED AND RESTRICTED TO REVERSIBLE UI/NAVIGATION")
+print("TASK SUCCESS MUST BE VERIFIED; NO BLIND REPEATS OR FALSE COMPLETION")
