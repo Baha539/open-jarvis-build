@@ -11,6 +11,7 @@ if "signingConfigs {" not in s:
     s = s.replace("    buildTypes {", """    signingConfigs {
         release {
             storeFile file(System.getenv("JARVIS_KEYSTORE_PATH") ?: "missing-release-key.jks")
+            storeType "PKCS12"
             storePassword System.getenv("JARVIS_KEYSTORE_PASSWORD") ?: ""
             keyAlias System.getenv("JARVIS_KEY_ALIAS") ?: ""
             keyPassword System.getenv("JARVIS_KEY_PASSWORD") ?: ""
