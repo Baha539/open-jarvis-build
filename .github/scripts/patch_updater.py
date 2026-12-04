@@ -19,12 +19,19 @@ if "signingConfigs {" not in s:
     buildTypes {""", 1)
 if "signingConfig signingConfigs.release" not in s:
     s = s.replace("        release {\n            minifyEnabled true", "        release {\n            signingConfig signingConfigs.release\n            minifyEnabled true", 1)
+if 'debug {\n            if (System.getenv("JARVIS_KEYSTORE_PATH")' not in s:
+    s = s.replace("    buildTypes {", """    buildTypes {
+        debug {
+            if (System.getenv("JARVIS_KEYSTORE_PATH") != null) signingConfig signingConfigs.release
+        }""", 1)
 p.write_text(s)
 
 p = root / "app/src/main/AndroidManifest.xml"
 s = p.read_text()
 if "REQUEST_INSTALL_PACKAGES" not in s:
     s = s.replace('    <uses-permission android:name="android.permission.INTERNET" />', '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />')
+if "POST_NOTIFICATIONS" not in s:
+    s = s.replace('    <uses-permission android:name="android.permission.INTERNET" />', '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />')
 provider = """
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="com.openjarvis.fileprovider" android:exported="false"
@@ -123,6 +130,31 @@ object AppUpdateManager {
   } catch (_: Exception) { null } finally { c?.disconnect() }
  }
 
+ fun notifyUpdate(context: Context, update: Update) {
+  if (Build.VERSION.SDK_INT >= 33 &&
+      context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+  val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+  if (Build.VERSION.SDK_INT >= 26) {
+   manager.createNotificationChannel(android.app.NotificationChannel(
+    "jarvis_updates", "Обновления Jarvis", android.app.NotificationManager.IMPORTANCE_DEFAULT
+   ))
+  }
+  val open = Intent(context, com.openjarvis.ui.MainActivity::class.java)
+   .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+  val pending = android.app.PendingIntent.getActivity(
+   context, update.code.toInt(), open,
+   android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+  )
+  val notification = androidx.core.app.NotificationCompat.Builder(context, "jarvis_updates")
+   .setSmallIcon(android.R.drawable.stat_sys_download_done)
+   .setContentTitle("Обновление Jarvis скачано")
+   .setContentText("Версия " + update.tag + " готова к установке")
+   .setContentIntent(pending)
+   .setAutoCancel(true)
+   .build()
+  manager.notify(8100, notification)
+ }
+
  fun install(activity: Activity, update: Update) {
   try {
    if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
@@ -142,7 +174,8 @@ object AppUpdateManager {
  
 class JarvisUpdateWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
  override suspend fun doWork(): Result {
-  AppUpdateManager.checkAndDownload(applicationContext)
+  val update = AppUpdateManager.checkAndDownload(applicationContext)
+  if (update != null) AppUpdateManager.notifyUpdate(applicationContext, update)
   return Result.success()
  }
 }
