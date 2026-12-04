@@ -1084,40 +1084,22 @@ jobs:
 
           p = Path("app/src/main/java/com/openjarvis/bridge/SocketServer.kt")
           s = p.read_text()
-          helpers = r'''    internal fun parseRequest(line: String): Pair<String, String>? {
-                  return try {
-                      val json = org.json.JSONObject(line)
-                      val cmd = json.optString("cmd", "")
-                      val requestId = json.optString("requestId", "")
-                      if (cmd.isBlank()) null else Pair(requestId, cmd)
-                  } catch (_: Exception) {
-                      null
-                  }
-              }
-
-              internal fun createErrorResponse(requestId: String, error: String): String =
-                  "{\\"requestId\\":\\"$requestId\\",\\"status\\":\\"error\\",\\"result\\":\\"$error\\"}"
-
-              internal fun escapeJson(s: String): String =
-                  s.replace("\\\\", "\\\\\\\\")
-                   .replace("\\\"", "\\\\\\"")
-                   .replace("\\n", "\\\\n")
-                   .replace("\\r", "\\\\r")
-                   .replace("\\t", "\\\\t")'''
+          moved = []
           for name in ("parseRequest", "createErrorResponse", "escapeJson"):
               pattern = rf"    private fun {name}\([^{{]*\{{[\s\S]*?^    \}}"
-              s, count = re.subn(pattern, "", s, count=1, flags=re.M)
-              if count != 1:
-                  raise SystemExit(f"SocketServer.kt: expected one {name} method, found {count}")
+              match = re.search(pattern, s, flags=re.M)
+              if not match:
+                  raise SystemExit(f"SocketServer.kt: missing {name} method")
+              moved.append(match.group(0).replace("private fun", "internal fun", 1))
+              s = s[:match.start()] + s[match.end():]
           anchor = '        const val SOCKET_NAME = "jarvis.port"'
           if s.count(anchor) != 1:
               raise SystemExit("SocketServer.kt: companion anchor mismatch")
-          s = s.replace(anchor, anchor + "\n\n" + helpers)
+          s = s.replace(anchor, anchor + "\n\n" + "\n\n".join(moved))
           p.write_text(s)
 
           test = Path("app/src/test/java/com/openjarvis/bridge/SocketServerTest.kt")
-          test.write_text(r'''\
-          package com.openjarvis.bridge
+          test.write_text('''package com.openjarvis.bridge
 
           import org.junit.Assert.*
           import org.junit.Test
@@ -1143,10 +1125,9 @@ jobs:
               }
 
               @Test fun jsonEscapingHandlesControlCharacters() {
-                  val escaped = SocketServer.escapeJson("hello\\nworld\\"test\\tvalue")
-                  assertTrue(escaped.contains("\\\\n"))
-                  assertTrue(escaped.contains("\\\\""))
-                  assertTrue(escaped.contains("\\\\t"))
+                  assertEquals("\\\\n", SocketServer.escapeJson("\\n"))
+                  assertEquals("\\\\\\"", SocketServer.escapeJson("\\\\""))
+                  assertEquals("\\\\t", SocketServer.escapeJson("\\t"))
               }
 
               @Test fun errorResponseContainsRequestAndMessage() {
