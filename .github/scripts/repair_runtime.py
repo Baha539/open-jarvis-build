@@ -2594,7 +2594,7 @@ render_add = """            if (unfinishedTasks.isNotEmpty()) {
                 sb.appendLine("## UNFINISHED TASKS — PERSISTED ACROSS RESTARTS")
                 for (task in unfinishedTasks.take(5)) {
                     sb.appendLine("- GOAL: ${task.command}")
-                    sb.appendLine("  LAST SAVED PROGRESS: \${task.result}")
+                    sb.appendLine("  LAST SAVED PROGRESS: ${task.result}")
                     sb.appendLine("  Continue from the last verified step; do not repeat completed external actions.")
                 }
             }
