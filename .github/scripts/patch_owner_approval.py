@@ -649,6 +649,34 @@ svc = once(svc,
     "runtime running state")
 svc_path.write_text(svc)
 
+# Add a visible stop control and a spoken stop-runtime command.
+send_anchor = '''        panel.addView(send, LinearLayout.LayoutParams(-1, -2))
+        root.addView(pill, LinearLayout.LayoutParams(-1, dp(48)))'''
+send_replacement = '''        panel.addView(send, LinearLayout.LayoutParams(-1, -2))
+        val stop = Button(this).apply {
+            text = "Выключить Jarvis"
+            setOnClickListener { stopSelf() }
+        }
+        panel.addView(stop, LinearLayout.LayoutParams(-1, -2))
+        root.addView(pill, LinearLayout.LayoutParams(-1, dp(48)))'''
+if send_anchor in svc:
+    svc = once(svc, send_anchor, send_replacement, "overlay stop control")
+elif 'text = "Выключить Jarvis"' not in svc:
+    raise SystemExit("Overlay stop button insertion anchor mismatch")
+voice_anchor = '''                            current is AgentState.Running && command in setOf("стоп", "остановись", "отмени", "нет") ->
+                                agentCore.stopCurrentTask()'''
+voice_replacement = '''                            command in setOf("выключи jarvis", "выключи джарвис", "отключи джарвис", "выключись", "отключись") -> {
+                                agentCore.stopCurrentTask()
+                                stopSelf()
+                            }
+                            current is AgentState.Running && command in setOf("стоп", "остановись", "отмени", "нет") ->
+                                agentCore.stopCurrentTask()'''
+if voice_anchor in svc:
+    svc = once(svc, voice_anchor, voice_replacement, "spoken runtime shutdown")
+elif 'command in setOf("выключи jarvis"' not in svc:
+    raise SystemExit("Spoken runtime shutdown anchor mismatch")
+svc_path.write_text(svc)
+
 # The dashboard control toggles the whole Jarvis runtime, not only an overlay.
 activity_path = ROOT/"ui/MainActivity.kt"
 activity = activity_path.read_text()
