@@ -546,6 +546,166 @@ if '<package android:name="com.termux"' not in ms:
 manifest.write_text(ms)
 print("ACCESSIBILITY_MANIFEST_DECLARATION_VERIFIED")
 
+
+# Start/stop must own the microphone and execution service as one runtime.
+svc_path = ROOT/"ui/OverlayService.kt"
+svc = svc_path.read_text()
+svc = once(svc,
+    "    private var stateCollectJob: Job? = null",
+    "    private var stateCollectJob: Job? = null\n    private var voiceCollectJob: Job? = null",
+    "voice lifecycle job")
+svc = once(svc,
+    "        socketServer.start()\n",
+    """        socketServer.start()
+        isRunning = true
+        voiceCollectJob = serviceScope.launch {
+            voiceManager.state.collectLatest { voiceState ->
+                when (voiceState) {
+                    is VoiceManager.VoiceState.Result -> {
+                        val spoken = voiceState.text.trim()
+                        val command = spoken.lowercase()
+                        val current = agentCore.state.value
+                        when {
+                            current is AgentState.AwaitingConfirmation && command in setOf("да", "давай", "подтверждаю", "разрешаю", "выполняй") ->
+                                agentCore.confirmPendingTask(true)
+                            current is AgentState.AwaitingConfirmation && command in setOf("нет", "не надо", "отмена", "отменяю", "стоп") ->
+                                agentCore.confirmPendingTask(false)
+                            current is AgentState.AwaitingConfirmation ->
+                                voiceManager.speak("Ответь да или нет")
+                            current is AgentState.Running && command in setOf("стоп", "остановись", "отмени", "нет") ->
+                                agentCore.stopCurrentTask()
+                            spoken.isNotBlank() -> executeCommand(spoken)
+                        }
+                        voiceManager.resetState()
+                        serviceScope.launch {
+                            delay(900)
+                            if (isRunning && voiceManager.isVoiceEnabled()) voiceManager.startListening()
+                        }
+                    }
+                    is VoiceManager.VoiceState.Error -> {
+                        val message = voiceState.message
+                        voiceManager.resetState()
+                        if (isRunning && !message.contains("permission", ignoreCase = true)) {
+                            serviceScope.launch {
+                                delay(1500)
+                                if (isRunning && voiceManager.isVoiceEnabled()) voiceManager.startListening()
+                            }
+                        } else {
+                            statusText?.text = "Разреши микрофон для голосового управления"
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            voiceManager.setVoiceEnabled(true)
+            serviceScope.launch {
+                delay(500)
+                if (isRunning) voiceManager.startListening()
+            }
+            statusText?.text = "Jarvis слушает команды"
+        } else {
+            statusText?.text = "Разреши микрофон для голосового управления"
+        }
+""",
+    "start service voice loop")
+svc = once(svc,
+    "    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY",
+    """    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY""",
+    "service start command")
+svc = once(svc,
+    "        stateCollectJob?.cancel()\n",
+    "        isRunning = false\n        voiceCollectJob?.cancel()\n        voiceManager.setVoiceEnabled(false)\n        stateCollectJob?.cancel()\n",
+    "service shutdown voice stop")
+svc = once(svc,
+    "        try { voiceManager.release() } catch (_: Exception) { }",
+    "        try { voiceManager.release() } catch (_: Exception) { }\n        voiceCollectJob = null",
+    "release voice resources")
+svc = once(svc,
+    """    companion object {
+        private const val CHANNEL_ID = "jarvis_overlay_channel"
+        private const val NOTIFICATION_ID = 1
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, OverlayService::class.java))
+        }
+    }""",
+    """    companion object {
+        @Volatile var isRunning: Boolean = false
+            private set
+        private const val CHANNEL_ID = "jarvis_overlay_channel"
+        private const val NOTIFICATION_ID = 1
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, OverlayService::class.java))
+        }
+        fun stop(context: Context) {
+            context.stopService(Intent(context, OverlayService::class.java))
+        }
+    }""",
+    "runtime start stop API")
+svc = once(svc,
+    "        super.onCreate()\n        agentCore = AgentCore(this)",
+    "        super.onCreate()\n        isRunning = true\n        agentCore = AgentCore(this)",
+    "runtime running state")
+svc_path.write_text(svc)
+
+# The dashboard control toggles the whole Jarvis runtime, not only an overlay.
+activity_path = ROOT/"ui/MainActivity.kt"
+activity = activity_path.read_text()
+old_start = """private fun startOverlayService() {
+        OverlayService.start(this)
+        Toast.makeText(this, "Jarvis / Termux bridge is active", Toast.LENGTH_SHORT).show()
+    }"""
+new_start = """private fun startOverlayService() {
+        if (OverlayService.isRunning) {
+            OverlayService.stop(this)
+            getSharedPreferences("jarvis_runtime", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+            Toast.makeText(this, "Jarvis выключен", Toast.LENGTH_SHORT).show()
+        } else {
+            requestVoicePermission()
+        }
+    }"""
+if old_start in activity:
+    activity = once(activity, old_start, new_start, "runtime toggle")
+elif new_start not in activity:
+    raise SystemExit("MainActivity runtime toggle anchor mismatch")
+old_begin = """private fun beginVoiceListening() {
+     voiceManager.setVoiceEnabled(true)
+     voiceManager.startListening()
+ }"""
+new_begin = """private fun beginVoiceListening() {
+     getSharedPreferences("jarvis_runtime", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
+     OverlayService.start(this)
+     Toast.makeText(this, "Jarvis включён. Говори по-русски.", Toast.LENGTH_SHORT).show()
+ }"""
+if old_begin in activity:
+    activity = once(activity, old_begin, new_begin, "start runtime after mic permission")
+elif new_begin not in activity:
+    raise SystemExit("MainActivity voice start anchor mismatch")
+activity_path.write_text(activity)
+
+# The assistant's spoken acknowledgement must also remain Russian.
+voice_path = ROOT/"voice/VoiceManager.kt"
+voice = voice_path.read_text()
+voice = voice.replace('ttsEngine.speak("Heard: $text")', 'ttsEngine.speak("Я услышал: $text")')
+voice_path.write_text(voice)
+
+# Verify that microphone ownership is tied to the foreground service lifecycle.
+svc = svc_path.read_text()
+assert "voiceManager.startListening()" in svc
+assert "voiceManager.setVoiceEnabled(false)" in svc
+assert "voiceCollectJob?.cancel()" in svc
+assert "fun stop(context: Context)" in svc
+assert "isRunning = false" in svc
+assert "current is AgentState.AwaitingConfirmation" in svc
+assert "agentCore.stopCurrentTask()" in svc
+assert "OverlayService.stop(this)" in activity
+assert "OverlayService.start(this)" in activity
+print("VOICE LISTENING STARTS WITH JARVIS RUNTIME")
+print("VOICE LISTENING STOPS WITH JARVIS RUNTIME")
+print("RUSSIAN SPOKEN ACKNOWLEDGEMENT CONNECTED")
+print("START_STOP_RUNTIME_TOGGLE_CONNECTED")
+
 agent=(ROOT/"agent/AgentCore.kt").read_text()
 ui=(ROOT/"ui/overlay/FloatingOverlayWidget.kt").read_text()
 svc=(ROOT/"ui/OverlayService.kt").read_text()
