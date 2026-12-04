@@ -2235,7 +2235,7 @@ object AppAccessPolicy {
 
     fun setBlockedPackages(context: Context, packages: Set<String>) {
         val normalized = packages.map { it.trim().lowercase() }
-            .filter { it.matches(Regex("[a-zA-Z0-9_]+(\\\\.[a-zA-Z0-9_]+)+")) }
+            .filter { it.matches(Regex("[a-zA-Z0-9_]+([.][a-zA-Z0-9_]+)+")) }
             .toSet()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
