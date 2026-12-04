@@ -1006,22 +1006,22 @@ method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
         // Ask only before commands or UI actions that can materially change external state.
         val payload = listOfNotNull(action.text, action.value, action.prompt, action.message)
             .joinToString(" ").lowercase()
-        val sensitiveData = Regex("""\\b(password|passcode|one[- ]time code|otp|verification code|private key|seed phrase|recovery phrase)\\b""")
+        val sensitiveData = Regex("""\b(password|passcode|one[- ]time code|otp|verification code|private key|seed phrase|recovery phrase)\b""")
         if (sensitiveData.containsMatchIn(payload)) return true
 
         return when (action.action) {
             Action.RUN_COMMAND -> {
                 val command = (action.value ?: "").lowercase()
                 val destructive = Regex(
-                    """(^|[;&|]\\s*)(rm\\s+-rf|mkfs(\\.|\\s)|dd\\s+if=|shutdown|reboot|poweroff|wipefs|fdisk|parted\\s|chmod\\s+-r\\s+777)"""
+                    """(^|[;&|]\s*)(rm\s+-rf|mkfs(\.|\s)|dd\s+if=|shutdown|reboot|poweroff|wipefs|fdisk|parted\s|chmod\s+-r\s+777)"""
                 )
                 val externalCommit = Regex(
-                    """\\b(git\\s+push|npm\\s+publish|cargo\\s+publish|aws\\s+.*\\b(delete|terminate|revoke)\\b|kubectl\\s+delete|terraform\\s+destroy)\\b"""
+                    """\b(git\s+push|npm\s+publish|cargo\s+publish|aws\s+.*\b(delete|terminate|revoke)\b|kubectl\s+delete|terraform\s+destroy)\b"""
                 )
                 destructive.containsMatchIn(command) || externalCommit.containsMatchIn(command)
             }
             Action.TAP, Action.LONG_PRESS -> Regex(
-                """\\b(publish|post|send|submit|pay|purchase|buy|delete|remove|transfer|withdraw|place order|confirm payment|accept contract)\\b"""
+                """\b(publish|post|send|submit|pay|purchase|buy|delete|remove|transfer|withdraw|place order|confirm payment|accept contract)\b"""
             ).containsMatchIn(payload)
             else -> false
         }
