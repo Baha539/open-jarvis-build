@@ -768,7 +768,7 @@ run_case = '''                    Action.RUN_COMMAND -> {
                                     } else {
                                         val qwenTest = CustomProvider("http://127.0.0.1:8080/v1", masterKey, "qwen3").testConnection()
                                         if (qwenTest.isSuccess) {
-                                            universalAdapter.saveSettings("Qwen 3 (EC2)", "http://127.0.0.1:8080/v1", masterKey, "qwen3")
+                                            universalAdapter.saveFallbackSettings("Qwen 3 (EC2)", "http://127.0.0.1:8080/v1", masterKey, "qwen3")
                                             null
                                         } else {
                                             "Qwen proxy connection test failed: " + (qwenTest.exceptionOrNull()?.message ?: "unknown error")
@@ -2985,3 +2985,104 @@ s = s.replace("var speechRate by remember { mutableStateOf(1.05f) }",
               "var speechRate by remember { mutableFloatStateOf(1.05f) }", 1)
 p.write_text(s)
 print("STATIC_CONTEXT_LIFETIME_AND_COMPOSE_PARAMETER_WARNINGS_FIXED")
+
+
+
+# Keep the self-hosted Qwen3 endpoint as a separately encrypted reserve provider.
+# The selected primary provider remains unchanged; on quota/provider failure the
+# agent tries this endpoint automatically after a live setup-and-health check.
+p = Path("source/app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt")
+s = p.read_text()
+anchor = "    fun getProviderName(): String = prefs.getString(\\"provider_name\\", \\"Groq\\") ?: \\"Groq\\""
+methods = """
+    fun saveFallbackSettings(name: String, baseUrl: String, apiKey: String, model: String) {
+        prefs.edit()
+            .putString("fallback_provider_name", name)
+            .putString("fallback_provider_base_url", baseUrl)
+            .putString("fallback_provider_api_key", apiKey)
+            .putString("fallback_provider_model", model)
+            .apply()
+    }
+
+    fun getFallbackProviderName(): String =
+        prefs.getString("fallback_provider_name", "") ?: ""
+
+    fun getFallbackProvider(): LLMProvider? {
+        val name = getFallbackProviderName()
+        if (name != "Qwen 3 (EC2)") return null
+        val baseUrl = prefs.getString("fallback_provider_base_url", "") ?: ""
+        val apiKey = prefs.getString("fallback_provider_api_key", "") ?: ""
+        val model = prefs.getString("fallback_provider_model", "qwen3") ?: "qwen3"
+        if (!baseUrl.startsWith("http://127.0.0.1:") && !baseUrl.startsWith("https://")) return null
+        if (apiKey.isBlank() || model.isBlank()) return null
+        return CustomProvider(baseUrl, apiKey, model)
+    }
+"""
+if s.count(anchor) != 1:
+    raise SystemExit("UniversalAdapter fallback insertion anchor mismatch")
+s = s.replace(anchor, methods + "\\n" + anchor, 1)
+p.write_text(s)
+
+# The fallback chain must try distinct configured providers, not the same active
+# provider repeatedly under different names.
+fallback = Path("source/app/src/main/java/com/openjarvis/agent/ProviderFallbackChain.kt")
+fallback.write_text("""package com.openjarvis.agent
+
+import android.content.Context
+import com.openjarvis.llm.LLMProvider
+import com.openjarvis.llm.UniversalAdapter
+import kotlinx.coroutines.flow.MutableStateFlow
+
+class ProviderFallbackChain(private val context: Context) {
+    private val _notification = MutableStateFlow<String?>(null)
+    private val cooldownUntil = mutableMapOf<String, Long>()
+
+    suspend fun completeWithFallback(system: String, user: String): Result<String> {
+        val adapter = UniversalAdapter(context)
+        val primaryName = adapter.getProviderName()
+        val providers = buildList {
+            add(adapter.getActiveProvider() to primaryName)
+            val fallback = adapter.getFallbackProvider()
+            val fallbackName = adapter.getFallbackProviderName()
+            if (fallback != null && fallbackName.isNotBlank() && fallbackName != primaryName) {
+                add(fallback to fallbackName)
+            }
+        }
+        var lastError: Throwable? = null
+        for ((provider, name) in providers) {
+            val until = cooldownUntil[name] ?: 0L
+            if (System.currentTimeMillis() < until) continue
+            val result = provider.complete(system, user)
+            if (result.isSuccess) {
+                if (name != primaryName) _notification.value = "Резервная модель активна: $name"
+                return result
+            }
+            val error = result.exceptionOrNull() ?: Exception("Unknown provider failure")
+            lastError = error
+            val message = error.message.orEmpty()
+            when {
+                message.contains("429") -> {
+                    cooldownUntil[name] = System.currentTimeMillis() + 60_000L
+                    _notification.value = "Лимит $name исчерпан; переключаюсь на резервную модель"
+                }
+                message.contains("401") -> cooldownUntil[name] = System.currentTimeMillis() + 3_600_000L
+            }
+        }
+        return Result.failure(lastError ?: IllegalStateException(
+            "Основная и резервная модели недоступны. Проверь подключение Qwen3 (EC2) в Termux."
+        ))
+    }
+
+    fun getNotification() = _notification
+}
+""")
+
+p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+s = p.read_text()
+old_call = "val result = universalAdapter.complete(fullSystem, cleanCommand)"
+new_call = "val result = ProviderFallbackChain(context).completeWithFallback(fullSystem, cleanCommand)"
+if s.count(old_call) != 1:
+    raise SystemExit("AgentCore primary-provider call anchor mismatch")
+s = s.replace(old_call, new_call, 1)
+p.write_text(s)
+print("QWEN3_SECONDARY_PROVIDER_ENCRYPTED_AND_AUTOMATIC_FALLBACK_CONNECTED")
