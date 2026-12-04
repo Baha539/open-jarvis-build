@@ -1158,7 +1158,7 @@ jobs:
                   anchor = "    testImplementation 'junit:junit:4.13.2'"
                   if anchor not in s:
                       raise SystemExit("missing JUnit dependency anchor")
-                  s = s.replace(anchor, anchor + "\\n" + dep, 1)
+                  s = s.replace(anchor, anchor + "\n" + dep, 1)
           p.write_text(s)
 
           test = Path("app/src/test/java/com/openjarvis/graphify/AnalysisEngineTest.kt")
