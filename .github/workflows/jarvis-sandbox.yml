@@ -57,8 +57,8 @@ jobs:
           set -e
           printf '%s\n' "$code" > jarvis-sandbox-output/exit-code.txt
           git diff --binary > jarvis-sandbox-output/workspace.patch || true
-          git status --short > jarvis-sandbox-output/git-status.txt || true
-          git ls-files --others --exclude-standard -z | tar --null -T - -czf jarvis-sandbox-output/untracked-files.tar.gz 2>/dev/null || true
+          git status --short -- . ':!jarvis-sandbox-output' > jarvis-sandbox-output/git-status.txt || true
+          git ls-files --others --exclude-standard -z -- . ':!jarvis-sandbox-output' | tar --null -T - -czf jarvis-sandbox-output/untracked-files.tar.gz 2>/dev/null || true
           printf '%s\n' "command_finished_utc=$(date -u +%FT%TZ)" >> jarvis-sandbox-output/metadata.txt
           echo "SANDBOX_COMMAND_EXIT_CODE=$code"
           echo "SANDBOX_OUTPUT_CAPTURED"
