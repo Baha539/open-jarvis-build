@@ -2487,3 +2487,16 @@ print("ANDROID_MICROPHONE_FOREGROUND_SERVICE_TYPE_DECLARED")
 print("STOPPED_JARVIS_REJECTS_TASKS_AND_SCREEN_CAPTURE")
 
 
+# Stopping Jarvis must also stop any task already in flight.
+agent = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+ag = agent.read_text()
+success_anchor = "                        executeActions(actions)\n"
+success_replacement = "                        executeActions(actions)\n                        if (stopRequested) return@fold\n"
+if success_anchor in ag:
+    ag = ag.replace(success_anchor, success_replacement, 1)
+elif success_replacement not in ag:
+    raise SystemExit("AgentCore stop-before-success anchor mismatch")
+agent.write_text(ag)
+
+
+
