@@ -146,7 +146,7 @@ if not match:
     raise SystemExit("Visible JARVIS overlay button not found after 15 hierarchy retries")
 x1,y1,x2,y2 = match
 with open("jarvis-pill-coordinate.txt", "w") as f:
-    f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
+    f.write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
 PY
 read PILL_X PILL_Y < "$GITHUB_WORKSPACE/jarvis-pill-coordinate.txt"
 adb shell input tap "$PILL_X" "$PILL_Y"
@@ -168,7 +168,7 @@ if not edit:
     raise SystemExit("Expanded Jarvis task input is not visible in UI hierarchy")
 x1,y1,x2,y2 = edit
 with open("jarvis-input-coordinate.txt", "w") as f:
-    f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
+    f.write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
 PY
 read INPUT_X INPUT_Y < "$GITHUB_WORKSPACE/jarvis-input-coordinate.txt"
 adb shell input tap "$INPUT_X" "$INPUT_Y"
@@ -187,7 +187,7 @@ if not m:
     raise SystemExit("Run command button is not visible in the overlay UI hierarchy")
 x1,y1,x2,y2 = map(int, m.groups())
 with open("jarvis-send-coordinate.txt", "w") as f:
-    f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
+    f.write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
 PY
 read SEND_X SEND_Y < "$GITHUB_WORKSPACE/jarvis-send-coordinate.txt"
 adb shell input tap "$SEND_X" "$SEND_Y"
