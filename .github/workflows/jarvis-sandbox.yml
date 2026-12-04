@@ -1,7 +1,9 @@
 name: Jarvis Isolated Code Sandbox
-run-name: Jarvis sandbox ${{ inputs.request_id }}
+run-name: Jarvis sandbox ${{ inputs.request_id || github.sha }}
 
 on:
+  push:
+    branches: [ 'jarvis-sandbox-*' ]
   workflow_dispatch:
     inputs:
       request_id:
@@ -29,7 +31,7 @@ jobs:
       - name: Checkout requested branch without persisting credentials
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ inputs.branch || github.ref }}
           persist-credentials: false
 
       - name: Execute task in disposable runner
@@ -40,8 +42,14 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p jarvis-sandbox-output
-          printf '%s\n' "request_id=${{ inputs.request_id }}" > jarvis-sandbox-output/metadata.txt
-          printf '%s\n' "branch=${{ inputs.branch }}" >> jarvis-sandbox-output/metadata.txt
+          if [[ -z "${TASK_COMMAND:-}" ]]; then
+            test -s .jarvis-sandbox-task.txt
+            TASK_COMMAND="$(cat .jarvis-sandbox-task.txt)"
+          fi
+          REQUEST_ID="${{ inputs.request_id || github.run_id }}"
+          BRANCH_NAME="${{ inputs.branch || github.ref_name }}"
+          printf '%s\n' "request_id=$REQUEST_ID" > jarvis-sandbox-output/metadata.txt
+          printf '%s\n' "branch=$BRANCH_NAME" >> jarvis-sandbox-output/metadata.txt
           printf '%s\n' "command_started_utc=$(date -u +%FT%TZ)" >> jarvis-sandbox-output/metadata.txt
           set +e
           bash -lc "$TASK_COMMAND" > jarvis-sandbox-output/stdout.log 2> jarvis-sandbox-output/stderr.log
@@ -59,7 +67,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-sandbox-${{ inputs.request_id }}
+          name: jarvis-sandbox-output
           path: jarvis-sandbox-output/
           if-no-files-found: error
           retention-days: 3
