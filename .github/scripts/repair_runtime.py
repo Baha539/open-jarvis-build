@@ -2888,3 +2888,82 @@ for rel in (
         p.unlink()
 
 print("LINT_REAL_DEFECTS_AND_DEAD_RESOURCES_PATCHED")
+
+
+# Prefer a process-stable application-context singleton over weak references.
+# These constructors receive only context.applicationContext, never an Activity.
+p = Path("source/app/src/main/java/com/openjarvis/vision/ScreenshotCapture.kt")
+s = p.read_text()
+s = s.replace("import java.lang.ref.WeakReference\n", "")
+s = s.replace("private var instance: WeakReference<ScreenshotCapture>? = null",
+              "@SuppressLint(\"StaticFieldLeak\")\n        private var instance: ScreenshotCapture? = null", 1)
+s = s.replace(
+'''            return instance?.get() ?: synchronized(this) {
+                instance?.get() ?: ScreenshotCapture(context.applicationContext).also {
+                    instance = WeakReference(it)
+                }
+            }''',
+'''            return instance ?: synchronized(this) {
+                instance ?: ScreenshotCapture(context.applicationContext).also { instance = it }
+            }''', 1)
+if "import android.annotation.SuppressLint" not in s:
+    s = s.replace("import android.app.Activity", "import android.app.Activity\nimport android.annotation.SuppressLint", 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/vision/VisionModule.kt")
+s = p.read_text()
+s = s.replace("import java.lang.ref.WeakReference\n", "")
+s = s.replace("private var instance: WeakReference<VisionModule>? = null",
+              "private var instance: VisionModule? = null", 1)
+s = s.replace(
+'''            return instance?.get() ?: synchronized(this) {
+                instance?.get() ?: VisionModule(context.applicationContext).also {
+                    instance = WeakReference(it)
+                }
+            }''',
+'''            return instance ?: synchronized(this) {
+                instance ?: VisionModule(context.applicationContext).also { instance = it }
+            }''', 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt")
+s = p.read_text()
+s = s.replace("import java.lang.ref.WeakReference\n", "")
+s = s.replace("private var modelManager: WeakReference<ModelManager>? = null",
+              "@SuppressLint(\"StaticFieldLeak\")\n        private var modelManager: ModelManager? = null", 1)
+if "import android.annotation.SuppressLint" not in s:
+    s = s.replace("import android.content.Context", "import android.content.Context\nimport android.annotation.SuppressLint", 1)
+s = s.replace(
+'''            return modelManager?.get() ?: synchronized(this) {
+                modelManager?.get() ?: ModelManager(context.applicationContext).also {
+                    modelManager = WeakReference(it)
+                }
+            }''',
+'''            return modelManager ?: synchronized(this) {
+                modelManager ?: ModelManager(context.applicationContext).also { modelManager = it }
+            }''', 1)
+s = s.replace("return modelManager?.get()?.state?.value is ModelManager.ModelState.ModelLoaded",
+              "return modelManager?.state?.value is ModelManager.ModelState.ModelLoaded", 1)
+s = s.replace("return modelManager?.get()?.loadModel(tier) ?: Result.failure(Exception(\"ModelManager not initialized\"))",
+              "return modelManager?.loadModel(tier) ?: Result.failure(Exception(\"ModelManager not initialized\"))", 1)
+p.write_text(s)
+
+# The modifier must precede all defaulted parameters added to SettingsScreen.
+p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+s = p.read_text()
+s = s.replace(
+'''    onSaveProvider: (String, String, String, String) -> Unit,
+    initialProvider: String = "Groq",''',
+'''    onSaveProvider: (String, String, String, String) -> Unit,
+    modifier: Modifier = Modifier,
+    initialProvider: String = "Groq",''', 1)
+s = s.replace('''    initialModel: String = "llama-3.1-70b-versatile",
+    modifier: Modifier = Modifier''',
+'''    initialModel: String = "llama-3.1-70b-versatile"''', 1)
+# Use primitive Compose state holders where the state is numeric.
+s = s.replace("var lastSaved by remember { mutableStateOf(0L) }",
+              "var lastSaved by remember { mutableLongStateOf(0L) }", 1)
+s = s.replace("var speechRate by remember { mutableStateOf(1.05f) }",
+              "var speechRate by remember { mutableFloatStateOf(1.05f) }", 1)
+p.write_text(s)
+print("STATIC_CONTEXT_LIFETIME_AND_COMPOSE_PARAMETER_WARNINGS_FIXED")
