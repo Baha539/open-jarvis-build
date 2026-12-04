@@ -965,7 +965,7 @@ s = s.replace(
     "fun executeTask(cleanCommand: String) {\n                  pendingConfirmationActions = null\n                  pendingConfirmationCommand = null\n                  _state.value = AgentState.Idle",
     1
 )
-preflight = '''                        // ERROR steps are shown in the plan and reported individually by the executor.
+preflight = r'''                        // ERROR steps are shown in the plan and reported individually by the executor.
                         // They must not abort independent steps or skip the owner's one-time approval.
                         val confirmationAction = actions.firstOrNull { requiresUserConfirmation(it) }
                         if (confirmationAction != null) {
