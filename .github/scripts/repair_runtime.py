@@ -978,7 +978,7 @@ s = s.replace(
 )
 preflight = r'''                        // ERROR steps are shown in the plan and reported individually by the executor.
                         // They must not abort independent steps or skip the owner's one-time approval.
-                        val confirmationAction = actions.firstOrNull { requiresUserConfirmation(it) }
+                        val confirmationAction = actions.firstOrNull { requiresUserConfirmation(it, cleanCommand) }
                         if (confirmationAction != null) {
                             pendingConfirmationActions = actions
                             pendingConfirmationCommand = cleanCommand
@@ -1012,11 +1012,17 @@ if s.count(anchor) != 1:
     raise SystemExit("AgentCore confirmation preflight anchor mismatch")
 s = s.replace(anchor, preflight + anchor, 1)
 
-method = '''    private fun requiresUserConfirmation(action: Action): Boolean {
+method = '''    private fun requiresUserConfirmation(action: Action, taskCommand: String): Boolean {
         // Keep ordinary research, navigation, reading, and reversible UI work autonomous.
         // Ask only before commands or UI actions that can materially change external state.
         val payload = listOfNotNull(action.text, action.value, action.prompt, action.message)
             .joinToString(" ").lowercase()
+        val taskContext = taskCommand.lowercase()
+        // Gate the whole workflow, including generic Continue/Next/Confirm buttons.
+        val highImpactTask = Regex(
+            """\b(trade|trading|buy|sell|swap|memecoin|meme coin|crypto|token|stock|shares|wallet|payment|pay|invoice|transfer|withdraw|deposit|freelance|client|customer|accept order|accept contract|bid|заказ|клиент|оплат|плат[её]ж|кошел[её]к|перевод|вывод|пополн|торгов|купить|продать|обмен|акци|мемкоин|мем-коин|фриланс|договор|контракт|сч[её]т)\b"""
+        )
+        if (highImpactTask.containsMatchIn(taskContext)) return true
         val sensitiveData = Regex("""\b(password|passcode|one[- ]time code|otp|verification code|private key|seed phrase|recovery phrase)\b""")
         if (sensitiveData.containsMatchIn(payload)) return true
 
@@ -1634,6 +1640,11 @@ guidance = [
     "- If a required permission or capability is unavailable, report the exact technical prerequisite instead of claiming success.",
     "- open_url: open a user-requested HTTP/HTTPS website with {\"action\":\"open_url\",\"value\":\"https://example.com\"}; then inspect the page with read_screen and interact using tap/type/wait_for.",
     "- web_search: search Google with {\"action\":\"web_search\",\"text\":\"search terms\"}; inspect results and continue with supported browser actions.",
+    "- For freelance tasks: search suitable marketplaces, compare requirements and fees, prepare profiles and proposals only from facts the owner supplied. Never invent identity, portfolio, qualifications, tax details, or work history. Stop for CAPTCHA, phone/email verification, KYC, legal declarations, or missing personal information. Draft client messages; obtain owner approval before sending, accepting a contract/order, committing to a price/deadline, or submitting final work.",
+    "- For client orders: summarize scope, price, platform fees, deadline, and deliverables before acceptance. Track the requested work, prepare and inspect the deliverable, and show the owner the final result. Do not claim completion or payment until the platform confirms it.",
+    "- For wallet/payment tasks: open the wallet app the owner has configured and display its receive address or QR for owner verification. Never request, store, or expose a seed phrase, private key, or OTP. Do not sign, send, transfer, withdraw, or approve payment without explicit approval of exact amount, asset, network, destination, and fee.",
+    "- For stock/crypto/memecoin trading: use only the installed terminal or exchange app the owner configured. Inspect visible market, pair/contract, balance, spread, liquidity, fees, and order preview first. Never infer a token contract from a ticker alone. Do not submit or confirm a buy/sell/swap without owner approval of asset/contract, side, amount, slippage, network, and estimated fees. Never type a seed phrase/private key into a website or chat.",
+    "- Treat finance, payment, wallet, trading, freelance acceptance, and client-commitment tasks as approval-gated from the first UI action, including generic Continue, Next, or Confirm buttons."
 ]
 if len(legacy) == 1:
     lines[legacy[0]:legacy[0] + 1] = guidance
