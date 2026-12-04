@@ -2381,3 +2381,47 @@ print("FULL_ACCESSIBILITY_WINDOW_CONTENT_AND_SCREENSHOT_CAPABILITIES_DECLARED")
 print("OWNER_APP_DENYLIST_ENFORCED_FOR_LAUNCH_AND_INTERACTION")
 print("WHATSAPP_BLOCKED_BY_DEFAULT")
 print("CLIENT_LANGUAGE_SEPARATED_FROM_OWNER_RUSSIAN_VOICE")
+
+
+# Make the existing Settings voice switch control the same foreground runtime.
+settings = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+ss = settings.read_text()
+if "import com.openjarvis.ui.OverlayService" not in ss:
+    ss = ss.replace("import com.openjarvis.agent.AppAccessPolicy",
+                    "import com.openjarvis.agent.AppAccessPolicy\nimport com.openjarvis.ui.OverlayService", 1)
+ss = ss.replace(
+    "var voiceEnabled by remember { mutableStateOf(false) }",
+    "var voiceEnabled by remember { mutableStateOf(OverlayService.isRunning) }",
+    1
+)
+old_toggle = "onToggle = { voiceEnabled = !voiceEnabled }"
+new_toggle = """onToggle = {
+                        if (OverlayService.isRunning) {
+                            OverlayService.stop(settingsContext)
+                            voiceEnabled = false
+                        } else if (settingsContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            OverlayService.start(settingsContext)
+                            voiceEnabled = true
+                        } else {
+                            android.widget.Toast.makeText(settingsContext, "Разреши микрофон на главном экране", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }"""
+if old_toggle in ss:
+    ss = ss.replace(old_toggle, new_toggle, 1)
+elif new_toggle not in ss:
+    raise SystemExit("Settings voice runtime toggle anchor mismatch")
+settings.write_text(ss)
+
+# Keep the primary control and voice actions in Russian.
+dashboard = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
+ds = dashboard.read_text()
+ds = ds.replace('Text("Start Jarvis / Termux bridge")', 'Text("Включить / выключить Jarvis")')
+ds = ds.replace('Text("Speak")', 'Text("Говорить")')
+ds = ds.replace('Text("Run task")', 'Text("Выполнить")')
+dashboard.write_text(ds)
+assert "OverlayService.stop(settingsContext)" in settings.read_text()
+assert "OverlayService.start(settingsContext)" in settings.read_text()
+assert "Включить / выключить Jarvis" in dashboard.read_text()
+print("SETTINGS_VOICE_SWITCH_CONTROLS_FULL_RUNTIME")
+print("DASHBOARD_START_STOP_AND_COMMANDS_LOCALIZED_RUSSIAN")
+
