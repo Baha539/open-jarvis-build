@@ -1041,6 +1041,14 @@ jobs:
         run: |
           set -euo pipefail
           nl -ba source/app/src/main/java/com/openjarvis/agent/AgentCore.kt | sed -n '215,270p;500,530p'
+      - name: Close AgentCore class after runtime patch validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="source/app/src/main/java/com/openjarvis/agent/AgentCore.kt"
+          test -s "$FILE"
+          printf '\n}\n' >> "$FILE"
+          tail -n 8 "$FILE"
       - name: Configure AndroidX, Gradle memory and Maven mirror
         working-directory: source
         shell: bash
