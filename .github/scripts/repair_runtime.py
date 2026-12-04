@@ -1829,3 +1829,39 @@ p.write_text(s)
 print("AUTONOMOUS TASK LOOP: OBSERVE -> DIAGNOSE -> REPLAN -> RETRY (MAX 2 RECOVERY ROUNDS)")
 print("RECOVERY ACTIONS VALIDATED AND RESTRICTED TO REVERSIBLE UI/NAVIGATION")
 print("TASK SUCCESS MUST BE VERIFIED; NO BLIND REPEATS OR FALSE COMPLETION")
+ 
+# Re-check Android permissions whenever the user returns from system Settings.
+# Without this, Compose can keep showing Permission Required after permissions are granted.
+p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+s = p.read_text()
+if "private val permissionRevision = mutableIntStateOf(0)" not in s:
+    s = s.replace(
+        "import androidx.activity.ComponentActivity",
+        "import androidx.activity.ComponentActivity\\nimport androidx.compose.runtime.mutableIntStateOf",
+        1
+    )
+    class_anchor = "class MainActivity : ComponentActivity() {"
+    if s.count(class_anchor) != 1:
+        raise SystemExit("MainActivity permission refresh class anchor mismatch")
+    s = s.replace(
+        class_anchor,
+        class_anchor + """
+    private val permissionRevision = mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        permissionRevision.intValue++
+    }
+""",
+        1
+    )
+    s = s.replace(
+        "                val accessibilityEnabled = isAccessibilityServiceEnabled()\\n                val overlayEnabled = Settings.canDrawOverlays(this)",
+        "                val permissionRevisionValue = permissionRevision.intValue\\n                val accessibilityEnabled = remember(permissionRevisionValue) { isAccessibilityServiceEnabled() }\\n                val overlayEnabled = remember(permissionRevisionValue) { Settings.canDrawOverlays(this) }",
+        1
+    )
+    if "val permissionRevisionValue = permissionRevision.intValue" not in s:
+        raise SystemExit("MainActivity permission refresh Compose anchor mismatch")
+p.write_text(s)
+print("PERMISSIONS RECHECKED WHEN MAINACTIVITY RETURNS FROM SYSTEM SETTINGS")
+
