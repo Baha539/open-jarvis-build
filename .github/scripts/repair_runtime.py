@@ -2548,7 +2548,7 @@ dao_add = """    @Query("SELECT * FROM task_nodes WHERE result LIKE 'IN_PROGRESS
     suspend fun getUnfinishedTasks(): List<TaskNode>
 
     @Query("UPDATE task_nodes SET result = :result, timestamp = :timestamp WHERE id = :id")
-    suspend fun updateTaskProgress(id: Long, result: String, timestamp: Long = System.currentTimeMillis())
+    suspend fun updateTaskProgress(id: Long, result: String, timestamp: Long)
 
     @Insert
     suspend fun insert(taskNode: TaskNode): Long"""
@@ -2566,11 +2566,11 @@ repo_methods = """    suspend fun beginTask(command: String): Long = withContext
     }
 
     suspend fun updateTaskProgress(id: Long, progress: String) = withContext(Dispatchers.IO) {
-        taskNodeDao.updateTaskProgress(id, "IN_PROGRESS: " + progress.take(1200))
+        taskNodeDao.updateTaskProgress(id, "IN_PROGRESS: " + progress.take(1200), System.currentTimeMillis())
     }
 
     suspend fun completeTask(id: Long, result: String = "completed and verified") = withContext(Dispatchers.IO) {
-        taskNodeDao.updateTaskProgress(id, "COMPLETED: " + result.take(1200))
+        taskNodeDao.updateTaskProgress(id, "COMPLETED: " + result.take(1200), System.currentTimeMillis())
     }
 
     suspend fun logTask("""
@@ -2590,7 +2590,7 @@ render_anchor = '            sb.appendLine("## Recent Tasks")'
 render_add = """            if (unfinishedTasks.isNotEmpty()) {
                 sb.appendLine("## UNFINISHED TASKS — PERSISTED ACROSS RESTARTS")
                 for (task in unfinishedTasks.take(5)) {
-                    sb.appendLine("- GOAL: \${task.command}")
+                    sb.appendLine("- GOAL: ${task.command}")
                     sb.appendLine("  LAST SAVED PROGRESS: \${task.result}")
                     sb.appendLine("  Continue from the last verified step; do not repeat completed external actions.")
                 }
@@ -2628,13 +2628,22 @@ if step_anchor in s:
     s = s.replace(step_anchor, step_add, 1)
 elif "graphifyRepo.updateTaskProgress(" not in s:
     raise SystemExit("AgentCore per-step persistence anchor mismatch")
-error_anchor = """                        if (executionError != null) {
-                            graphifyRepo.logTask("""
-error_add = """                        if (executionError != null) {
+stop_anchor = "                        if (stopRequested) return@fold\n"
+if "paused; needs attention:" not in s:
+    if s.count(stop_anchor) != 1:
+        raise SystemExit("AgentCore task interruption status anchor mismatch")
+    s = s.replace(
+        stop_anchor,
+        stop_anchor + """                        if (_state.value is AgentState.Error) {
+                            val failure = (_state.value as AgentState.Error).message
                             activeTaskRecordId?.let {
-                                graphifyRepo.updateTaskProgress(it, "paused; needs attention: " + executionError.message)
+                                graphifyRepo.updateTaskProgress(it, "paused; needs attention: " + failure)
                             }
-                            graphifyRepo.logTask("""
+                            return@fold
+                        }
+""",
+        1
+    )
 if error_anchor in s:
     s = s.replace(error_anchor, error_add, 1)
 elif "paused; needs attention:" not in s:
