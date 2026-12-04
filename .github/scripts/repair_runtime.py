@@ -2714,3 +2714,177 @@ if s.count(old) != 1:
     raise SystemExit("AppAnalyzer installed-app enumeration anchor mismatch")
 p.write_text(s.replace(old, new, 1))
 print("ANDROID_11_PACKAGE_VISIBILITY_ENUMERATION_FIXED")
+
+
+# Resolve real lint findings without weakening the checks.
+from xml.etree import ElementTree as ET
+
+# Query Termux's installed package metadata instead of assuming a global data path.
+p = Path("source/app/src/main/java/com/openjarvis/bridge/TermuxRunner.kt")
+s = p.read_text()
+s = s.replace(
+    '        val intent = Intent("com.termux.RUN_COMMAND").apply {',
+    '        val termuxDataDir = context.packageManager.getApplicationInfo("com.termux", 0).dataDir\n        val intent = Intent("com.termux.RUN_COMMAND").apply {',
+    1
+)
+s = s.replace('"/data/data/com.termux/files/usr/bin/bash"', 'termuxDataDir + "/files/usr/bin/bash"', 1)
+s = s.replace('"/data/data/com.termux/files/home"', 'termuxDataDir + "/files/home"', 1)
+if '"/data/data/com.termux/' in s:
+    raise SystemExit("Termux hardcoded data path remains")
+p.write_text(s)
+
+# Static singletons must not keep Activity/service contexts or managers alive.
+p = Path("source/app/src/main/java/com/openjarvis/vision/ScreenshotCapture.kt")
+s = p.read_text()
+if "import java.lang.ref.WeakReference" not in s:
+    s = s.replace("import java.nio.ByteBuffer", "import java.nio.ByteBuffer\nimport java.lang.ref.WeakReference", 1)
+s = s.replace("private var instance: ScreenshotCapture? = null",
+              "private var instance: WeakReference<ScreenshotCapture>? = null", 1)
+s = s.replace(
+'''            return instance ?: synchronized(this) {
+                instance ?: ScreenshotCapture(context.applicationContext).also { instance = it }
+            }''',
+'''            return instance?.get() ?: synchronized(this) {
+                instance?.get() ?: ScreenshotCapture(context.applicationContext).also {
+                    instance = WeakReference(it)
+                }
+            }''', 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/vision/VisionModule.kt")
+s = p.read_text()
+if "import java.lang.ref.WeakReference" not in s:
+    s = s.replace("import android.util.Log", "import android.util.Log\nimport java.lang.ref.WeakReference", 1)
+s = s.replace("class VisionModule(private val context: Context)", "class VisionModule(context: Context)", 1)
+s = s.replace("private var instance: VisionModule? = null",
+              "private var instance: WeakReference<VisionModule>? = null", 1)
+s = s.replace(
+'''            return instance ?: synchronized(this) {
+                instance ?: VisionModule(context.applicationContext).also { instance = it }
+            }''',
+'''            return instance?.get() ?: synchronized(this) {
+                instance?.get() ?: VisionModule(context.applicationContext).also {
+                    instance = WeakReference(it)
+                }
+            }''', 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt")
+s = p.read_text()
+if "import java.lang.ref.WeakReference" not in s:
+    s = s.replace("import android.content.Context", "import android.content.Context\nimport java.lang.ref.WeakReference", 1)
+s = s.replace("private var modelManager: ModelManager? = null",
+              "private var modelManager: WeakReference<ModelManager>? = null", 1)
+s = s.replace(
+'''            return modelManager ?: synchronized(this) {
+                modelManager ?: ModelManager(context.applicationContext).also { modelManager = it }
+            }''',
+'''            return modelManager?.get() ?: synchronized(this) {
+                modelManager?.get() ?: ModelManager(context.applicationContext).also {
+                    modelManager = WeakReference(it)
+                }
+            }''', 1)
+s = s.replace("return modelManager?.state?.value is ModelManager.ModelState.ModelLoaded",
+              "return modelManager?.get()?.state?.value is ModelManager.ModelState.ModelLoaded", 1)
+s = s.replace("return modelManager?.loadModel(tier) ?: Result.failure(Exception(\"ModelManager not initialized\"))",
+              "return modelManager?.get()?.loadModel(tier) ?: Result.failure(Exception(\"ModelManager not initialized\"))", 1)
+p.write_text(s)
+
+# Keep Compose Modifier as the first optional argument.
+p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
+s = p.read_text()
+s = s.replace(
+'''    recentTasks: List<TaskNode>,
+    suggestions: List<String> = emptyList(),
+    onCommand: (String) -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier''',
+'''    recentTasks: List<TaskNode>,
+    modifier: Modifier = Modifier,
+    suggestions: List<String> = emptyList(),
+    onCommand: (String) -> Unit,
+    onCollapse: () -> Unit''', 1)
+s = s.replace(
+'''    recentTasks: List<TaskNode>,
+    suggestions: List<String> = emptyList(),
+    onSend: () -> Unit,''',
+'''    recentTasks: List<TaskNode>,
+    modifier: Modifier = Modifier,
+    suggestions: List<String> = emptyList(),
+    onSend: () -> Unit,''', 1)
+s = s.replace('''    onVoicePressEnd: () -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier
+) {''',
+'''    onVoicePressEnd: () -> Unit,
+    onCollapse: () -> Unit
+) {''', 1)
+p.write_text(s)
+
+# Configure cloud/device transfer backups explicitly; app-private data stays excluded.
+manifest = Path("source/app/src/main/AndroidManifest.xml")
+ms = manifest.read_text()
+if 'android:dataExtractionRules=' not in ms:
+    ms = ms.replace('android:allowBackup="false"',
+                    'android:allowBackup="false"\n        android:dataExtractionRules="@xml/data_extraction_rules"', 1)
+manifest.write_text(ms)
+rules = Path("source/app/src/main/res/xml/data_extraction_rules.xml")
+rules.parent.mkdir(parents=True, exist_ok=True)
+rules.write_text('''<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules xmlns:android="http://schemas.android.com/apk/res/android">
+    <cloud-backup><exclude domain="root" path="."/></cloud-backup>
+    <device-transfer><exclude domain="root" path="."/></device-transfer>
+</data-extraction-rules>
+''')
+
+# The screenshot capability exists only on Android 11+; select its XML by API qualifier.
+ax = Path("source/app/src/main/res/xml/accessibility_service_config.xml")
+ax_text = ax.read_text()
+ax_v30 = Path("source/app/src/main/res/xml-v30/accessibility_service_config.xml")
+ax_v30.parent.mkdir(parents=True, exist_ok=True)
+ax_v30.write_text(ax_text)
+ax_text = re.sub(r'\s*android:canTakeScreenshot="true"', '', ax_text, count=1)
+ax.write_text(ax_text)
+
+# Android 13 monochrome adaptive icon uses the existing foreground artwork.
+for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+    p = Path("source/app/src/main/res/mipmap-anydpi-v26") / name
+    s = p.read_text()
+    if "<monochrome" not in s:
+        s = s.replace("</adaptive-icon>",
+                      '    <monochrome android:drawable="@drawable/ic_launcher_foreground"/>\n</adaptive-icon>', 1)
+    p.write_text(s)
+
+# Remove only resources that lint has proven unreachable, including obsolete legacy layouts.
+unused_strings = {
+    "accessibility_service_label", "permission_required", "enable_accessibility",
+    "enable_overlay", "grant_permissions", "permissions_explained", "jarvis_active",
+    "recent_tasks", "settings", "llm_provider", "base_url", "api_key", "model_name",
+    "voice_input", "coming_soon", "about", "github_link", "command_hint", "send",
+    "idle", "running", "done", "error", "select_provider", "custom", "groq",
+    "gemini", "openrouter", "anthropic", "openai", "ollama", "no_recent_tasks",
+    "app_opened", "task_completed", "task_failed"
+}
+values = Path("source/app/src/main/res/values")
+for filename, names in (
+    ("strings.xml", unused_strings),
+    ("colors.xml", {"overlay_background", "status_running", "status_error"}),
+):
+    p = values / filename
+    tree = ET.parse(p)
+    root = tree.getroot()
+    for child in list(root):
+        if child.attrib.get("name") in names:
+            root.remove(child)
+    tree.write(p, encoding="utf-8", xml_declaration=True)
+
+for rel in (
+    "source/app/src/main/res/layout/overlay_expanded.xml",
+    "source/app/src/main/res/layout/overlay_floating.xml",
+    "source/app/src/main/res/drawable/overlay_button_background.xml",
+):
+    p = Path(rel)
+    if p.exists():
+        p.unlink()
+
+print("LINT_REAL_DEFECTS_AND_DEAD_RESOURCES_PATCHED")
