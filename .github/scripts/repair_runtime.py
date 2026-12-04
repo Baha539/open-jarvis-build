@@ -1516,12 +1516,14 @@ p.write_text(s)
 # Every executable action is held until the owner explicitly approves the full plan.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
-approval_start = s.find("private fun requiresUserConfirmation(action: Action): Boolean")
+approval_start = s.find("private fun requiresUserConfirmation(action: Action, taskCommand: String): Boolean")
 approval_end = s.find("fun confirmPendingTask(confirmed: Boolean)", approval_start)
 approval_body = s[approval_start:approval_end] if approval_start >= 0 and approval_end > approval_start else ""
 if not all(marker in approval_body for marker in (
-    "Keep ordinary research", "Action.RUN_COMMAND ->", "Action.TAP, Action.LONG_PRESS",
-    "destructive.containsMatchIn(command)", "else -> false"
+    "Keep ordinary research", "highImpactTask.containsMatchIn(taskContext)",
+    "sensitiveData.containsMatchIn(payload)", "Action.RUN_COMMAND ->",
+    "Action.TAP, Action.LONG_PRESS", "destructive.containsMatchIn(command)",
+    "else -> false"
 )):
     raise SystemExit("Selective autonomous-action approval policy was not installed")
 p.write_text(s)
@@ -1731,12 +1733,14 @@ else:
 # Universal owner approval replaces keyword-based confirmation classification.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
-approval_start = s.find("private fun requiresUserConfirmation(action: Action): Boolean")
+approval_start = s.find("private fun requiresUserConfirmation(action: Action, taskCommand: String): Boolean")
 approval_end = s.find("fun confirmPendingTask(confirmed: Boolean)", approval_start)
 approval_body = s[approval_start:approval_end] if approval_start >= 0 and approval_end > approval_start else ""
 if not all(marker in approval_body for marker in (
-    "Keep ordinary research", "Action.RUN_COMMAND ->", "Action.TAP, Action.LONG_PRESS",
-    "destructive.containsMatchIn(command)", "else -> false"
+    "Keep ordinary research", "highImpactTask.containsMatchIn(taskContext)",
+    "sensitiveData.containsMatchIn(payload)", "Action.RUN_COMMAND ->",
+    "Action.TAP, Action.LONG_PRESS", "destructive.containsMatchIn(command)",
+    "else -> false"
 )):
     raise SystemExit("Selective autonomous-action approval policy missing from AgentCore")
 p.write_text(s)
