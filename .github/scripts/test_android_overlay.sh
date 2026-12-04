@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$GITHUB_WORKSPACE"
+trap 'adb logcat -d -t 10000 > "$GITHUB_WORKSPACE/startup-logcat.txt" 2>/dev/null || true; adb shell uiautomator dump /sdcard/jarvis-failure-ui.xml >/dev/null 2>&1 || true; adb pull /sdcard/jarvis-failure-ui.xml "$GITHUB_WORKSPACE/jarvis-failure-ui.xml" >/dev/null 2>&1 || true; adb shell settings get secure enabled_accessibility_services > "$GITHUB_WORKSPACE/accessibility-setting.txt" 2>&1 || true; adb shell appops get com.openjarvis SYSTEM_ALERT_WINDOW > "$GITHUB_WORKSPACE/overlay-appop.txt" 2>&1 || true' EXIT
+
+APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
+test -s "$APK"
+adb install -r "$APK"
+# Clear the package's stopped state before enabling its Accessibility service.
+adb shell am force-stop com.openjarvis
+
+adb shell appops set com.openjarvis SYSTEM_ALERT_WINDOW allow
+# Verify the built APK manifest directly. "dumpsys package" is not a reliable
+# manifest inspection interface across Android API levels and can omit services.
+SERVICE_COMPONENT='com.openjarvis/com.openjarvis.accessibility.JarvisAccessibilityService'
+APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
+AAPT="$ANDROID_HOME/build-tools/34.0.0/aapt"
+test -s "$APK" || { echo "Debug APK missing: $APK" >&2; exit 1; }
+test -x "$AAPT" || { echo "aapt missing: $AAPT" >&2; exit 1; }
+MANIFEST_DUMP="$("$AAPT" dump xmltree "$APK" AndroidManifest.xml)"
+if ! grep -Fq 'com.openjarvis.accessibility.JarvisAccessibilityService' <<< "$MANIFEST_DUMP"; then
+  echo "JarvisAccessibilityService is missing from the packaged APK manifest" >&2
+  "$AAPT" dump xmltree "$APK" AndroidManifest.xml >&2
+  exit 1
+fi
+adb shell settings put secure enabled_accessibility_services "$SERVICE_COMPONENT"
+adb shell settings put secure accessibility_enabled 1
+ACCESSIBILITY_SETTING="$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')"
+ACCESSIBILITY_ENABLED="$(adb shell settings get secure accessibility_enabled | tr -d '\r')"
+if [[ "$ACCESSIBILITY_SETTING" != *"com.openjarvis.accessibility.JarvisAccessibilityService"* ]]; then
+  echo "Android did not persist the fully-qualified Jarvis accessibility component: $ACCESSIBILITY_SETTING" >&2
+  exit 1
+fi
+OVERLAY_APPOP="$(adb shell appops get com.openjarvis SYSTEM_ALERT_WINDOW | tr -d '\r')"
+printf '%s\n' "$ACCESSIBILITY_SETTING" > "$GITHUB_WORKSPACE/accessibility-setting.txt"
+printf '%s\n' "$OVERLAY_APPOP" > "$GITHUB_WORKSPACE/overlay-appop.txt"
+echo "ACCESSIBILITY_ENABLED=$ACCESSIBILITY_ENABLED"
+echo "ACCESSIBILITY_SETTING=$ACCESSIBILITY_SETTING"
+echo "OVERLAY_APPOP=$OVERLAY_APPOP"
+if [ "$ACCESSIBILITY_ENABLED" != "1" ] || [[ "$ACCESSIBILITY_SETTING" != *"JarvisAccessibilityService"* ]] || [[ "$OVERLAY_APPOP" != *"allow"* ]]; then
+  echo "Android special permissions were not actually granted in the emulator" >&2
+  exit 1
+fi
+adb logcat -c
+adb shell am start -n com.openjarvis/.ui.MainActivity
+sleep 3
+sleep 8
+
+# Wait for the actual overlay attach event; dumpsys service-name matching is not reliable across Android versions.
+for attempt in $(seq 1 20); do
+  adb logcat -d -t 5000 > "$GITHUB_WORKSPACE/startup-before-input.txt"
+  if grep -q 'OVERLAY_ATTACHED_INPUT_READY' "$GITHUB_WORKSPACE/startup-before-input.txt"; then break; fi
+  sleep 1
+done
+adb shell dumpsys activity services com.openjarvis > "$GITHUB_WORKSPACE/services.txt" || true
+adb shell dumpsys accessibility > "$GITHUB_WORKSPACE/accessibility-dump.txt" || true
+if ! grep -q 'OVERLAY_ATTACHED_INPUT_READY' "$GITHUB_WORKSPACE/startup-before-input.txt"; then
+  adb shell dumpsys window windows > "$GITHUB_WORKSPACE/window-dump.txt"
+  adb shell appops get com.openjarvis SYSTEM_ALERT_WINDOW > "$GITHUB_WORKSPACE/overlay-appops.txt"
+  cat "$GITHUB_WORKSPACE/overlay-appops.txt"
+  grep -E 'JarvisOverlay|OverlayService|BadToken|Permission Denial' "$GITHUB_WORKSPACE/startup-before-input.txt" || true
+  exit 1
+fi
+
+# The overlay attach log can precede accessibility-window publication by a few
+# frames. Retry the hierarchy dump instead of failing on the first stale snapshot.
+python3 - <<'PY'
+import re, subprocess, time
+match = None
+last_xml = ""
+for attempt in range(15):
+    subprocess.run(
+        ["adb", "shell", "uiautomator", "dump", "/sdcard/jarvis-pill-ui.xml"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+    )
+    subprocess.run(
+        ["adb", "pull", "/sdcard/jarvis-pill-ui.xml", "jarvis-pill-ui.xml"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+    )
+    try:
+        last_xml = open("jarvis-pill-ui.xml", encoding="utf-8").read()
+    except OSError:
+        last_xml = ""
+    for node in re.findall(r'<node\b[^>]*>', last_xml):
+        text = re.search(r'\btext="([^"]*)"', node)
+        bounds = re.search(r'\bbounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        clickable = re.search(r'\bclickable="true"', node)
+        if text and text.group(1).strip().upper() == "JARVIS" and bounds and clickable:
+            match = tuple(map(int, bounds.groups()))
+            break
+    if match:
+        break
+    time.sleep(1)
+if not match:
+    open("jarvis-pill-ui.xml", "w", encoding="utf-8").write(last_xml)
+    raise SystemExit("Visible JARVIS overlay button not found after 15 hierarchy retries")
+x1,y1,x2,y2 = match
+with open("jarvis-pill-coordinate.txt", "w") as f:
+    f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
+PY
+read PILL_X PILL_Y < "$GITHUB_WORKSPACE/jarvis-pill-coordinate.txt"
+adb shell input tap "$PILL_X" "$PILL_Y"
+sleep 2
+adb shell uiautomator dump /sdcard/jarvis-input-ui.xml >/dev/null 2>&1
+adb pull /sdcard/jarvis-input-ui.xml "$GITHUB_WORKSPACE/jarvis-input-ui.xml" >/dev/null
+python3 - <<'PY'
+import re
+xml = open("jarvis-input-ui.xml", encoding="utf-8").read()
+nodes = re.findall(r'<node\b[^>]*>', xml)
+edit = None
+for node in nodes:
+    cls = re.search(r'\bclass="([^"]*)"', node)
+    bounds = re.search(r'\bbounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    if cls and "EditText" in cls.group(1) and bounds:
+        edit = tuple(map(int, bounds.groups()))
+        break
+if not edit:
+    raise SystemExit("Expanded Jarvis task input is not visible in UI hierarchy")
+x1,y1,x2,y2 = edit
+with open("jarvis-input-coordinate.txt", "w") as f:
+    f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
+PY
+read INPUT_X INPUT_Y < "$GITHUB_WORKSPACE/jarvis-input-coordinate.txt"
+adb shell input tap "$INPUT_X" "$INPUT_Y"
+adb shell input text 'approval_test'
+sleep 1
+adb shell input keyevent 4
+sleep 1
+# Keep the panel open. Locate the actual Run command button from Android's UI hierarchy.
+adb shell uiautomator dump /sdcard/jarvis-command-ui.xml >/dev/null 2>&1
+adb pull /sdcard/jarvis-command-ui.xml "$GITHUB_WORKSPACE/jarvis-command-ui.xml" >/dev/null
+python3 - <<'PY'
+import re
+xml = open("jarvis-command-ui.xml", encoding="utf-8").read()
+m = re.search(r'<node[^>]*text="Run command"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+if not m:
+    raise SystemExit("Run command button is not visible in the overlay UI hierarchy")
+x1,y1,x2,y2 = map(int, m.groups())
+with open("jarvis-send-coordinate.txt", "w") as f:
+    f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
+PY
+read SEND_X SEND_Y < "$GITHUB_WORKSPACE/jarvis-send-coordinate.txt"
+adb shell input tap "$SEND_X" "$SEND_Y"
+sleep 3
+
+adb logcat -d -t 6000 > "$GITHUB_WORKSPACE/startup-logcat.txt"
+if ! grep -q 'AGENT_EXECUTE_COMMAND' "$GITHUB_WORKSPACE/startup-logcat.txt"; then
+  echo "Overlay command did not reach AgentCore" >&2
+  exit 1
+fi
+if ! grep -q 'COMMAND_SUBMITTED' "$GITHUB_WORKSPACE/startup-logcat.txt"; then
+  grep -E 'JarvisOverlay|OverlayService|BadToken|Permission Denial' "$GITHUB_WORKSPACE/startup-logcat.txt" || true
+  exit 1
+fi
+if grep -Eq 'FATAL EXCEPTION|ANR in com.openjarvis' "$GITHUB_WORKSPACE/startup-logcat.txt"; then
+  echo "Jarvis crashed or ANR'd during overlay/input test" >&2
+  exit 1
+fi
+adb shell pidof com.openjarvis
+echo ANDROID_OVERLAY_AND_COMMAND_SUBMISSION_TEST_PASSED
