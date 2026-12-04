@@ -20,6 +20,7 @@ echo "IN_PLACE_UPGRADE_AND_APP_PRIVATE_DATA_PRESERVATION_PASSED"
 # Do not force-stop the package: Android treats force-stopped accessibility services as disabled.
 
 adb shell appops set com.openjarvis SYSTEM_ALERT_WINDOW allow
+adb shell pm grant com.openjarvis android.permission.RECORD_AUDIO
 # Verify the built APK manifest directly. "dumpsys package" is not a reliable
 # manifest inspection interface across Android API levels and can omit services.
 SERVICE_COMPONENT='com.openjarvis/com.openjarvis.accessibility.JarvisAccessibilityService'
@@ -67,7 +68,7 @@ adb pull /sdcard/jarvis-home-ui.xml "$GITHUB_WORKSPACE/jarvis-home-ui.xml" >/dev
 python3 - <<'PY'
 import xml.etree.ElementTree as ET
 root = ET.parse("jarvis-home-ui.xml").getroot()
-targets = {"Start Jarvis / Termux bridge", "Запустить мост Jarvis / Termux"}
+targets = {"Start Jarvis / Termux bridge", "Запустить мост Jarvis / Termux", "Включить / выключить Jarvis"}
 import re
 bounds = None
 for node in root.iter("node"):
