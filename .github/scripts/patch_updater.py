@@ -135,11 +135,9 @@ object AppUpdateManager {
   if (Build.VERSION.SDK_INT >= 33 &&
       context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
   val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-  if (Build.VERSION.SDK_INT >= 26) {
-   manager.createNotificationChannel(android.app.NotificationChannel(
+     manager.createNotificationChannel(android.app.NotificationChannel(
     "jarvis_updates", "Обновления Jarvis", android.app.NotificationManager.IMPORTANCE_DEFAULT
    ))
-  }
   val open = Intent(context, com.openjarvis.ui.MainActivity::class.java)
    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
   val pending = android.app.PendingIntent.getActivity(
@@ -158,7 +156,7 @@ object AppUpdateManager {
 
  fun install(activity: Activity, update: Update) {
   try {
-   if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+   if (!activity.packageManager.canRequestPackageInstalls()) {
     Toast.makeText(activity, "Разрешите установку обновлений Jarvis", Toast.LENGTH_LONG).show()
     activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName)))
     return
