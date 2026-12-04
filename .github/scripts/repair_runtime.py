@@ -1004,7 +1004,21 @@ preflight = r'''                        // Execute safe research/navigation step
                                     if (action.timeoutMs != 3000L) append("\n  timeout_ms: ").append(action.timeoutMs)
                                 }
                             }.joinToString("\n\n")
-                            val prepNote = if (safePrefix.isEmpty()) "" else "Safe research and preparation steps completed: " + safePrefix.size + "\n\n"
+                            val preparedSteps = safePrefix.mapIndexed { index, action ->
+                                buildString {
+                                    append("\${index + 1}. \${action.action}")
+                                    action.text?.let { append("\n  text: ").append(it.take(1800)) }
+                                    action.value?.let { append("\n  value: ").append(it.take(1800)) }
+                                    action.label?.let { append("\n  app: ").append(it) }
+                                    action.packageName?.let { append("\n  package: ").append(it) }
+                                }
+                            }.joinToString("\n\n")
+                            val preparedOutputs = workingMemory.getAll().entries
+                                .joinToString("\n") { (key, value) -> key + ": " + value.take(1800) }
+                                .take(6000)
+                            val prepNote = if (safePrefix.isEmpty() && preparedOutputs.isBlank()) "" else
+                                "Preparation completed. Review the exact draft, amounts, and observed details:\n" +
+                                    preparedSteps + "\n\n" + preparedOutputs + "\n\n"
                             _state.value = AgentState.AwaitingConfirmation(
                                 "Task: " + cleanCommand + "\n\n" + prepNote +
                                     "Review the remaining action plan before Jarvis changes external state:\n" +
