@@ -62,25 +62,38 @@ if ! grep -q 'OVERLAY_ATTACHED_INPUT_READY' "$GITHUB_WORKSPACE/startup-before-in
   exit 1
 fi
 
-# Drive the overlay using its actual accessibility bounds, not guessed dp offsets.
-# The old fixed coordinates landed outside the pill and then tapped it twice,
-# leaving the panel collapsed; the later "Run command" lookup consequently failed.
-adb shell uiautomator dump /sdcard/jarvis-pill-ui.xml >/dev/null 2>&1
-adb pull /sdcard/jarvis-pill-ui.xml "$GITHUB_WORKSPACE/jarvis-pill-ui.xml" >/dev/null
+# The overlay attach log can precede accessibility-window publication by a few
+# frames. Retry the hierarchy dump instead of failing on the first stale snapshot.
 python3 - <<'PY'
-import re
-xml = open("jarvis-pill-ui.xml", encoding="utf-8").read()
-nodes = re.findall(r'<node\b[^>]*>', xml)
+import re, subprocess, time
 match = None
-for node in nodes:
-    text = re.search(r'\btext="([^"]*)"', node)
-    bounds = re.search(r'\bbounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
-    clickable = re.search(r'\bclickable="true"', node)
-    if text and text.group(1).strip().upper() == "JARVIS" and bounds and clickable:
-        match = tuple(map(int, bounds.groups()))
+last_xml = ""
+for attempt in range(15):
+    subprocess.run(
+        ["adb", "shell", "uiautomator", "dump", "/sdcard/jarvis-pill-ui.xml"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+    )
+    subprocess.run(
+        ["adb", "pull", "/sdcard/jarvis-pill-ui.xml", "jarvis-pill-ui.xml"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+    )
+    try:
+        last_xml = open("jarvis-pill-ui.xml", encoding="utf-8").read()
+    except OSError:
+        last_xml = ""
+    for node in re.findall(r'<node\b[^>]*>', last_xml):
+        text = re.search(r'\btext="([^"]*)"', node)
+        bounds = re.search(r'\bbounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        clickable = re.search(r'\bclickable="true"', node)
+        if text and text.group(1).strip().upper() == "JARVIS" and bounds and clickable:
+            match = tuple(map(int, bounds.groups()))
+            break
+    if match:
         break
+    time.sleep(1)
 if not match:
-    raise SystemExit("Visible JARVIS overlay button not found in UI hierarchy")
+    open("jarvis-pill-ui.xml", "w", encoding="utf-8").write(last_xml)
+    raise SystemExit("Visible JARVIS overlay button not found after 15 hierarchy retries")
 x1,y1,x2,y2 = match
 with open("jarvis-pill-coordinate.txt", "w") as f:
     f.write(f"{(x1+x2)//2} {(y1+y2)//2}")
