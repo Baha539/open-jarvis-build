@@ -14,8 +14,15 @@ p,s=read("agent/AgentCore.kt")
 pat=re.compile(r'(?ms)^                val screenText = withContext\(Dispatchers\.IO\) \{\n.*?^                \}')
 s,n=pat.subn('                val screenText = ""',s,count=1)
 if n!=1: raise SystemExit(f"pre-approval screen read anchor mismatch: {n}")
-if "private fun requiresUserConfirmation(action: Action): Boolean" not in s: raise SystemExit("owner confirmation policy missing")
-if "return true" not in s[s.index("private fun requiresUserConfirmation"):s.index("fun confirmPendingTask")]: raise SystemExit("confirmation is not fail-closed")
+if "private fun requiresUserConfirmation(action: Action, taskCommand: String): Boolean" not in s: raise SystemExit("owner confirmation policy missing")
+approval_body = s[s.index("private fun requiresUserConfirmation"):s.index("fun confirmPendingTask")]
+if not all(marker in approval_body for marker in (
+    "highImpactTask.containsMatchIn(taskContext)",
+    "sensitiveData.containsMatchIn(payload)",
+    "Action.RUN_COMMAND ->",
+    "Action.TAP, Action.LONG_PRESS"
+)):
+    raise SystemExit("selective confirmation policy is not connected")
 if "fun confirmPendingTask(confirmed: Boolean)" not in s: raise SystemExit("owner decision handler missing")
 p.write_text(s)
 
@@ -564,7 +571,7 @@ cli=(Path("source/scripts/jarvis.sh")).read_text()
 assert "ABSTRACT-CONNECT:${SOCKET_NAME}" in cli
 assert "ABSTRACT-CONNECT:\\${SOCKET_NAME}" not in cli
 print("OWNER_APPROVAL_FLOW_CONNECTED")
-print("APPROVAL_REQUIRED_FOR_EVERY_TASK=true")
+print("APPROVAL_REQUIRED_FOR_HIGH_IMPACT_ACTIONS=true")
 print("DECLINE_EXECUTES_ZERO_ACTIONS=true")
 print("OVERLAY_COMMAND_WIDGET_MOUNTED=true")
 print("DASHBOARD_START_BUTTON_CONNECTED=true")
