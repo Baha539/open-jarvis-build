@@ -59,7 +59,7 @@ def find_clickable(node):
     ):
         bounds = node.attrib.get("bounds", "")
         import re
-        match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", bounds)
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
         if match:
             return tuple(map(int, match.groups()))
     for child in node.findall("node"):
