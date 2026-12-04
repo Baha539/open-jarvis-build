@@ -1088,6 +1088,9 @@ jobs:
             echo "$JARVIS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/jarvis-release.jks"
             export JARVIS_KEYSTORE_PATH="$RUNNER_TEMP/jarvis-release.jks"
             echo "JARVIS_KEYSTORE_PATH=$JARVIS_KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "JARVIS_KEYSTORE_PASSWORD=$JARVIS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_ALIAS=$JARVIS_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_PASSWORD=$JARVIS_KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "JARVIS_SIGNING_MODE=persistent" >> "$GITHUB_ENV"
             echo "PERSISTENT_KEY_ENABLED"
           else
@@ -1110,10 +1113,6 @@ jobs:
         working-directory: source
         shell: bash
         env:
-          JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
-          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
-          JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
-          JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
