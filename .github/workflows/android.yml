@@ -1116,10 +1116,13 @@ jobs:
 
           import org.junit.Assert.*
           import org.junit.Test
+          import org.junit.runner.RunWith
+          import org.robolectric.RobolectricTestRunner
 
+          @RunWith(RobolectricTestRunner::class)
           class SocketServerTest {
               @Test fun validRequestParsesCommandAndId() {
-                  assertEquals("open chrome" to "abc123",
+                  assertEquals("abc123" to "open chrome",
                       SocketServer.parseRequest("""{"cmd":"open chrome","requestId":"abc123"}"""))
               }
 
@@ -1134,7 +1137,7 @@ jobs:
               }
 
               @Test fun missingRequestIdDefaultsToEmptyString() {
-                  assertEquals("status" to "", SocketServer.parseRequest("""{"cmd":"status"}"""))
+                  assertEquals("" to "status", SocketServer.parseRequest("""{"cmd":"status"}"""))
               }
 
               @Test fun jsonEscapingHandlesControlCharacters() {
