@@ -192,7 +192,7 @@ if "POST_NOTIFICATIONS), 8101" not in s:
     marker = "super.onCreate(savedInstanceState)"
     at = s.find(marker)
     if at < 0: raise SystemExit("MainActivity onCreate anchor missing")
-    end = s.find("\\n", at)
+    end = s.find("\n", at)
     if end < 0: raise SystemExit("MainActivity onCreate line ending missing")
     s = s[:end + 1] + permission_request + s[end + 1:]
 if "import com.openjarvis.AppUpdateManager" not in s:
