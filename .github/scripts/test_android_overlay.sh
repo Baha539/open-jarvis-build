@@ -196,11 +196,20 @@ adb shell uiautomator dump /sdcard/jarvis-command-ui.xml >/dev/null 2>&1
 adb pull /sdcard/jarvis-command-ui.xml "$GITHUB_WORKSPACE/jarvis-command-ui.xml" >/dev/null
 python3 - <<'PY'
 import re
-xml = open("jarvis-command-ui.xml", encoding="utf-8").read()
-m = re.search(r'<node[^>]*text="[Rr][Uu][Nn] [Cc][Oo][Mm][Mm][Aa][Nn][Dd]"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-if not m:
-    raise SystemExit("Run command button is not visible in the overlay UI hierarchy")
-x1,y1,x2,y2 = map(int, m.groups())
+import xml.etree.ElementTree as ET
+root = ET.parse("jarvis-command-ui.xml").getroot()
+accepted = {"run command", "выполнить команду"}
+match = None
+for node in root.iter("node"):
+    label = (node.attrib.get("text", "") or node.attrib.get("content-desc", "")).strip().casefold()
+    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+    if label in accepted and bounds:
+        match = tuple(map(int, bounds.groups()))
+        break
+if not match:
+    labels = sorted({(n.attrib.get("text", "") or n.attrib.get("content-desc", "")).strip() for n in root.iter("node") if (n.attrib.get("text", "") or n.attrib.get("content-desc", "")).strip()})
+    raise SystemExit("Run command control not visible; visible labels: " + repr(labels))
+x1,y1,x2,y2 = match
 with open("jarvis-send-coordinate.txt", "w") as f:
     f.write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
 PY
