@@ -761,22 +761,7 @@ jobs:
           p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
           s = p.read_text()
           import re
-          pattern = re.compile(r'(?ms)^                        val validation = LLMResponseValidator\.validate\(rawJson\).*?^                        if \(actions == null\) \{')
-          replacement = """                        var rawForParsing = rawJson
-                        var validation = LLMResponseValidator.validate(rawForParsing)
-                        var actions = if (validation.isValid) validation.actions else null
-                        if (actions == null) {
-                            _state.value = AgentState.Running("repairing action plan...")
-                            val repairPrompt = "$cleanCommand\\n\\nRepair the previous invalid action plan. Validation errors: ${validation.errors.joinToString("; ")}. Return ONLY a valid JSON array of supported actions and continue the user's task."
-                            val retry = universalAdapter.complete(fullSystem, repairPrompt)
-                            rawForParsing = retry.getOrNull() ?: rawForParsing
-                            validation = LLMResponseValidator.validate(rawForParsing)
-                            actions = if (validation.isValid) validation.actions else ActionJsonParser.parse(rawForParsing)
-                        }
-                        if (actions == null) {"""
-          s, count = pattern.subn(lambda _: replacement, s, count=1)
-          if count != 1:
-              raise SystemExit(f"AgentCore validation regex mismatch: {count}")
+          # Validation retry is applied once by repair_runtime.py using a raw Kotlin-safe template.
           completion_pattern = re.compile(r'(?ms)^                        executeActions\(actions\).*?^                        _state\.value = AgentState\.Done\("done in \$\{latency\}ms"\)')
           completion_replacement = """                        executeActions(actions)
                         if (_state.value is AgentState.Error) {
