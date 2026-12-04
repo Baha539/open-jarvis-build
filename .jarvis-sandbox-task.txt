@@ -1,0 +1,3 @@
+set -euo pipefail
+bash -n scripts/jarvis-sandbox-run.sh
+echo JARVIS_SANDBOX_CLIENT_SYNTAX_OK
