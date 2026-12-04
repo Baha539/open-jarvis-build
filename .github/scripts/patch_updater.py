@@ -3,7 +3,7 @@ import re
 root = Path("source")
 p = root / "app/build.gradle"
 s = p.read_text()
-s, n = re.subn(r'versionCode 1\s+versionName "1\.0\.0"', 'versionCode (project.findProperty("JARVIS_VERSION_CODE") ?: "1").toString().toInteger()\n        versionName "1.0." + (project.findProperty("JARVIS_VERSION_CODE") ?: "1")', s, count=1)
+s, n = re.subn(r'versionCode 1\s+versionName "1\.0\.0"', 'def jarvisVersionCode = (project.findProperty("JARVIS_VERSION_CODE") ?: "1").toString().toInteger()\n        versionCode jarvisVersionCode\n        versionName "1.0." + jarvisVersionCode', s, count=1)
 if n != 1: raise SystemExit("Gradle version anchor mismatch")
 if "signingConfigs {" not in s:
  s=s.replace("    buildTypes {", """    signingConfigs {
