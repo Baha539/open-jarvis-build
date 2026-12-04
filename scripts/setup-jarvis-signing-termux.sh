@@ -55,7 +55,17 @@ unset B64
 echo
 echo "PERMANENT_SIGNING_KEY_CREATED"
 echo "Key file: $KEY"
-echo "Secret values saved locally (permissions 600): $SECRETS"
-echo "Do NOT upload this file to GitHub, commit it, or send it in chat."
-echo "Open the file locally and add each NAME=VALUE as a GitHub Actions repository secret."
-echo "After confirming all four secrets are saved in GitHub, securely delete $SECRETS."
+echo "Do NOT upload the key or secret file to a repository or send it in chat."
+
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  echo "Uploading four values directly as GitHub Actions repository secrets..."
+  while IFS='=' read -r name value; do
+    printf '%s' "$value" | gh secret set "$name" --repo Baha539/open-jarvis-build
+  done < "$SECRETS"
+  rm -f "$SECRETS"
+  echo "ALL_FOUR_GITHUB_ACTION_SECRETS_SET"
+else
+  echo "GitHub CLI is not authenticated."
+  echo "Private secret file (permissions 600): $SECRETS"
+  echo "Run gh auth login, then rerun this setup after backing up the key; or add each value manually in repository Settings > Secrets and variables > Actions."
+fi
