@@ -1147,8 +1147,6 @@ jobs:
           ''')
           # Upstream AnalysisEngineTest used Compose LocalContext from a plain JVM test
           # and an illegal backtick identifier. Run it under Robolectric instead.
-          python3 - <<'PYTEST'
-          from pathlib import Path
           p = Path("app/build.gradle")
           s = p.read_text()
           deps = [
@@ -1168,7 +1166,6 @@ jobs:
 
           import androidx.test.core.app.ApplicationProvider
           import android.content.Context
-          import kotlinx.coroutines.Dispatchers
           import kotlinx.coroutines.test.runTest
           import org.junit.Assert.*
           import org.junit.Test
@@ -1177,8 +1174,7 @@ jobs:
 
           @RunWith(RobolectricTestRunner::class)
           class AnalysisEngineTest {
-              private fun testContext(): Context =
-                  ApplicationProvider.getApplicationContext()
+              private fun testContext(): Context = ApplicationProvider.getApplicationContext()
 
               @Test
               fun repeatedSequencesCreatePatternWithPositiveConfidence() = runTest {
@@ -1186,7 +1182,6 @@ jobs:
                   val engine = AnalysisEngine(context)
                   val repo = GraphifyRepository(context)
                   val now = System.currentTimeMillis()
-
                   repeat(3) {
                       repo.logTask("open whatsapp", "success", "groq", 500)
                       repo.logTask("call john", "success", "groq", 500)
@@ -1194,8 +1189,7 @@ jobs:
                   engine.analyzeLastTask()
                   val patterns = repo.getActivePatterns(now - 7L * 24 * 60 * 60 * 1000, 0.3f)
                   assertTrue("Expected a detected pattern", patterns.isNotEmpty())
-                  assertTrue("Pattern confidence must be positive",
-                      patterns.any { it.confidence > 0f })
+                  assertTrue("Pattern confidence must be positive", patterns.any { it.confidence > 0f })
               }
 
               @Test
@@ -1204,7 +1198,6 @@ jobs:
                   val engine = AnalysisEngine(context)
                   val repo = GraphifyRepository(context)
                   val stale = System.currentTimeMillis() - 10L * 24 * 60 * 60 * 1000
-
                   repo.insertPattern(com.openjarvis.graphify.nodes.PatternNode(
                       sequenceHash = "abc123", sequenceString = "test seq",
                       occurrenceCount = 3, lastSeen = stale, confidence = 0.9f,
@@ -1229,7 +1222,6 @@ jobs:
               }
           }
           """)
-          PYTEST
       - name: Run unit tests and Android lint
         working-directory: source
         shell: bash
