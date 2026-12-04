@@ -735,7 +735,9 @@ ui=(ROOT/"ui/overlay/FloatingOverlayWidget.kt").read_text()
 svc=(ROOT/"ui/OverlayService.kt").read_text()
 dash=(ROOT/"ui/dashboard/DashboardScreen.kt").read_text()
 assert "return true" in agent[agent.index("private fun requiresUserConfirmation"):agent.index("fun confirmPendingTask")]
-assert "pendingConfirmationActions = actions" in agent
+assert "pendingConfirmationActions = gatedActions" in agent
+assert "val safePrefix = actions.take(confirmationIndex)" in agent
+assert "val gatedActions = actions.drop(confirmationIndex)" in agent
 assert "fun confirmPendingTask(confirmed: Boolean)" in agent
 assert "onApproval(true)" in ui and "onApproval(false)" in ui
 assert "agentCore.confirmPendingTask(true)" in svc and "agentCore.confirmPendingTask(false)" in svc
