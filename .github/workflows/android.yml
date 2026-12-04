@@ -1368,7 +1368,7 @@ jobs:
             jarvis-command-ui.xml
           if-no-files-found: ignore
       - name: Publish signed APK release for in-app updater
-        if: steps.signed_release.outputs.ready == 'true'
+        if: steps.signed_release.outputs.ready == 'true' && vars.JARVIS_PUBLISH_RELEASE == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.signed_release.outputs.tag }}
