@@ -2836,6 +2836,15 @@ rules.write_text('''<?xml version="1.0" encoding="utf-8"?>
     <device-transfer><exclude domain="root" path="."/></device-transfer>
 </data-extraction-rules>
 ''')
+backup_rules = Path("source/app/src/main/res/xml/backup_rules.xml")
+backup_rules.write_text('''<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content><exclude domain="root" path="."/></full-backup-content>
+''')
+ms = manifest.read_text()
+if 'android:fullBackupContent=' not in ms:
+    ms = ms.replace('android:dataExtractionRules="@xml/data_extraction_rules"',
+                    'android:dataExtractionRules="@xml/data_extraction_rules"\\n        android:fullBackupContent="@xml/backup_rules"', 1)
+manifest.write_text(ms)
 
 # The screenshot capability exists only on Android 11+; select its XML by API qualifier.
 ax = Path("source/app/src/main/res/xml/accessibility_service_config.xml")
@@ -2852,8 +2861,17 @@ for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
     s = p.read_text()
     if "<monochrome" not in s:
         s = s.replace("</adaptive-icon>",
-                      '    <monochrome android:drawable="@drawable/ic_launcher_foreground"/>\n</adaptive-icon>', 1)
+                      '    <monochrome android:drawable="@drawable/ic_launcher_foreground"/>\\n</adaptive-icon>', 1)
     p.write_text(s)
+legacy_icons = Path("source/app/src/main/res/mipmap-anydpi-v26")
+portable_icons = Path("source/app/src/main/res/mipmap-anydpi")
+portable_icons.mkdir(parents=True, exist_ok=True)
+for icon_file in legacy_icons.glob("*.xml"):
+    target = portable_icons / icon_file.name
+    if target.exists():
+        raise SystemExit("adaptive icon destination already exists: " + str(target))
+    icon_file.replace(target)
+legacy_icons.rmdir()
 
 # Remove only resources that lint has proven unreachable, including obsolete legacy layouts.
 unused_strings = {
