@@ -44,6 +44,38 @@ fi
 adb logcat -c
 adb shell am start -n com.openjarvis/.ui.MainActivity
 sleep 3
+
+# The app intentionally starts the floating overlay only after the owner taps
+# "Start Jarvis / Termux bridge"; grant permissions alone must not auto-launch it.
+adb shell uiautomator dump /sdcard/jarvis-home-ui.xml >/dev/null 2>&1
+adb pull /sdcard/jarvis-home-ui.xml "$GITHUB_WORKSPACE/jarvis-home-ui.xml" >/dev/null
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+root = ET.parse("jarvis-home-ui.xml").getroot()
+target = "Start Jarvis / Termux bridge"
+def find_clickable(node):
+    if node.attrib.get("clickable") == "true" and any(
+        child.attrib.get("text", "").strip() == target for child in node.iter("node")
+    ):
+        bounds = node.attrib.get("bounds", "")
+        import re
+        match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", bounds)
+        if match:
+            return tuple(map(int, match.groups()))
+    for child in node.findall("node"):
+        result = find_clickable(child)
+        if result:
+            return result
+    return None
+bounds = find_clickable(root)
+if not bounds:
+    raise SystemExit("Owner-controlled Start Jarvis / Termux bridge button not found")
+x1,y1,x2,y2 = bounds
+open("jarvis-start-coordinate.txt", "w").write(f"{(x1+x2)//2} {(y1+y2)//2}")
+PY
+read START_X START_Y < "$GITHUB_WORKSPACE/jarvis-start-coordinate.txt"
+adb shell input tap "$START_X" "$START_Y"
+sleep 3
 sleep 8
 
 # Wait for the actual overlay attach event; dumpsys service-name matching is not reliable across Android versions.
