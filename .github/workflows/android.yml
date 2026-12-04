@@ -1073,6 +1073,22 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/patch_updater.py
+      - name: Run unit tests and Android lint
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --max-workers=2 testDebugUnitTest lintDebug
+      - name: Upload unit-test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-test-reports
+          path: |
+            source/app/build/reports/tests/
+            source/app/build/test-results/
+            source/app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
       - name: Build previous and update APKs for upgrade test
         working-directory: source
         shell: bash
