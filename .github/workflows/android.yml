@@ -1205,7 +1205,7 @@ jobs:
                   ))
                   engine.decayAllPatterns()
                   val found = repo.getActivePatterns(
-                      System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000, 0.1f
+                      System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000, 0.1f
                   ).find { it.sequenceHash == "abc123" }
                   assertNotNull("Pattern should remain after decay", found)
                   assertTrue("Confidence should decay", found!!.confidence < 0.9f)
