@@ -1095,10 +1095,18 @@ jobs:
                   method = method.replace("private fun", "internal fun", 1)
               moved.append(method)
               s = s[:match.start()] + s[match.end():]
-          anchor = '        const val SOCKET_NAME = "jarvis.port"'
-          if s.count(anchor) != 1:
-              raise SystemExit("SocketServer.kt: companion anchor mismatch")
-          s = s.replace(anchor, anchor + "\n\n" + "\n\n".join(moved))
+          if "const val SOCKET_NAME" in s or "companion object" in s:
+              raise SystemExit("SocketServer.kt: unexpected leftover companion declaration")
+          insert_at = s.rfind("\n}")
+          if insert_at < 0:
+              raise SystemExit("SocketServer.kt: class closing brace not found")
+          companion = '''    companion object {
+                  const val SOCKET_NAME = "jarvis.port"
+
+          ''' + "\n\n".join(moved) + '''
+              }
+          '''
+          s = s[:insert_at] + "\n\n" + companion + s[insert_at:]
           p.write_text(s)
 
           test = Path("app/src/test/java/com/openjarvis/bridge/SocketServerTest.kt")
