@@ -69,7 +69,7 @@ if not bounds:
     raise SystemExit("Start Jarvis / Termux bridge control not found in UI hierarchy")
 x1,y1,x2,y2 = bounds
 print("START_BRIDGE_BUTTON_BOUNDS=", bounds)
-open("jarvis-start-coordinate.txt", "w").write(f"{(x1+x2)//2} {(y1+y2)//2}\\n")
+open("jarvis-start-coordinate.txt", "w").write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
 PY
 read START_X START_Y < "$GITHUB_WORKSPACE/jarvis-start-coordinate.txt"
 adb shell input tap "$START_X" "$START_Y"
