@@ -2487,6 +2487,24 @@ print("ANDROID_MICROPHONE_FOREGROUND_SERVICE_TYPE_DECLARED")
 print("STOPPED_JARVIS_REJECTS_TASKS_AND_SCREEN_CAPTURE")
 
 
+# Never fall back to a non-Russian TTS locale for owner-facing speech.
+tts_path = Path("source/app/src/main/java/com/openjarvis/voice/AndroidTTSEngine.kt")
+tts = tts_path.read_text()
+old_fallback = '''                if (russianStatus < TextToSpeech.LANG_AVAILABLE) {
+                    tts?.language = Locale.getDefault()
+                }'''
+new_fallback = '''                isReady = russianStatus >= TextToSpeech.LANG_AVAILABLE'''
+if old_fallback in tts:
+    tts = tts.replace(old_fallback, new_fallback, 1)
+elif new_fallback not in tts:
+    raise SystemExit("Russian-only TTS fallback anchor mismatch")
+tts_path.write_text(tts)
+assert "Locale.getDefault()" not in tts
+assert "isReady = russianStatus >= TextToSpeech.LANG_AVAILABLE" in tts
+print("OWNER_TTS_STRICTLY_RUSSIAN_NO_LOCALE_FALLBACK")
+
+
+
 # Stopping Jarvis must also stop any task already in flight.
 agent = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 ag = agent.read_text()
