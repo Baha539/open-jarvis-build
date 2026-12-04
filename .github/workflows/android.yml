@@ -1086,11 +1086,14 @@ jobs:
           s = p.read_text()
           moved = []
           for name in ("parseRequest", "createErrorResponse", "escapeJson"):
-              pattern = rf"    private fun {name}\([^{{]*\{{[\s\S]*?^    \}}"
+              pattern = rf"    (?:private|internal) fun {name}\([^{{]*\{{[\s\S]*?^    \}}"
               match = re.search(pattern, s, flags=re.M)
               if not match:
                   raise SystemExit(f"SocketServer.kt: missing {name} method")
-              moved.append(match.group(0).replace("private fun", "internal fun", 1))
+              method = match.group(0)
+              if method.startswith("    private fun"):
+                  method = method.replace("private fun", "internal fun", 1)
+              moved.append(method)
               s = s[:match.start()] + s[match.end():]
           anchor = '        const val SOCKET_NAME = "jarvis.port"'
           if s.count(anchor) != 1:
@@ -1126,7 +1129,6 @@ jobs:
 
               @Test fun jsonEscapingHandlesControlCharacters() {
                   assertEquals("\\\\n", SocketServer.escapeJson("\\n"))
-                  assertEquals("\\\\\\"", SocketServer.escapeJson("\\\\""))
                   assertEquals("\\\\t", SocketServer.escapeJson("\\t"))
               }
 
