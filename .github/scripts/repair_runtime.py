@@ -1729,7 +1729,15 @@ if 'android:allowBackup="true"' in ms:
     ms = ms.replace('android:allowBackup="true"', 'android:allowBackup="false"', 1)
 elif 'android:allowBackup="false"' not in ms:
     raise SystemExit("Manifest allowBackup setting was not found")
+# Accessibility services must be exported so Android's system process can bind.
+# The BIND_ACCESSIBILITY_SERVICE permission still prevents ordinary apps from binding.
+service_decl = re.compile(r'(?s)(<service\\b(?=[^>]*android:name="\\.accessibility\\.JarvisAccessibilityService")[^>]*android:exported=")(?:false|true)(")')
+repair, service_count = service_decl.subn(r'\\g<1>true\\g<2>', ms)
+if service_count != 1:
+    raise SystemExit("JarvisAccessibilityService manifest declaration/exported anchor mismatch")
+ms = repair
 manifest.write_text(ms)
+print("ENABLED SYSTEM BINDING FOR JARVIS ACCESSIBILITY SERVICE")
 print("RETRIED ONE MALFORMED LLM RESPONSE")
 print("PRESERVED EXECUTION FAILURE STATE")
 print("ADDED RUSSIAN HIGH-IMPACT CONFIRMATION TERMS")
