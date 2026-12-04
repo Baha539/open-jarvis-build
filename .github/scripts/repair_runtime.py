@@ -1499,13 +1499,19 @@ p.write_text(s)
 # Every executable action is held until the owner explicitly approves the full plan.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
-if "private fun requiresUserConfirmation(action: Action): Boolean" not in s or "Individual actions do not trigger additional confirmation prompts." not in s or "return true" not in s:
-    raise SystemExit("Universal owner-approval policy was not installed")
+approval_start = s.find("private fun requiresUserConfirmation(action: Action): Boolean")
+approval_end = s.find("fun confirmPendingTask(confirmed: Boolean)", approval_start)
+approval_body = s[approval_start:approval_end] if approval_start >= 0 and approval_end > approval_start else ""
+if not all(marker in approval_body for marker in (
+    "Keep ordinary research", "Action.RUN_COMMAND ->", "Action.TAP, Action.LONG_PRESS",
+    "destructive.containsMatchIn(command)", "else -> false"
+)):
+    raise SystemExit("Selective autonomous-action approval policy was not installed")
 p.write_text(s)
 
 print("VOICE YES/NO CONFIRMATION ROUTING CONNECTED")
 print("FOREGROUND HANDS-FREE LISTENING RE-ARMED")
-print("ONE OWNER APPROVAL PER COMPLETE TASK; NO PER-ACTION PROMPTS")
+print("LOW-RISK TASKS RUN AUTONOMOUSLY; HIGH-IMPACT ACTIONS REQUIRE APPROVAL")
 
 
 # Re-arm foreground voice recognition after silence/no-match errors, but never loop on missing permission.
