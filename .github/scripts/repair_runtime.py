@@ -976,16 +976,20 @@ s = s.replace(
     "fun executeTask(cleanCommand: String) {\n                  pendingConfirmationActions = null\n                  pendingConfirmationCommand = null\n                  _state.value = AgentState.Idle",
     1
 )
-preflight = r'''                        // ERROR steps are shown in the plan and reported individually by the executor.
-                        // They must not abort independent steps or skip the owner's one-time approval.
-                        val confirmationAction = actions.firstOrNull { requiresUserConfirmation(it, cleanCommand) }
-                        if (confirmationAction != null) {
-                            pendingConfirmationActions = actions
+preflight = r'''                        // Execute safe research/navigation steps first; pause only at the first irreversible action.
+                        val confirmationIndex = actions.indexOfFirst { requiresUserConfirmation(it, cleanCommand) }
+                        if (confirmationIndex >= 0) {
+                            val safePrefix = actions.take(confirmationIndex)
+                            val gatedActions = actions.drop(confirmationIndex)
+                            if (safePrefix.isNotEmpty()) executeActions(safePrefix)
+                            if (_state.value is AgentState.Error || stopRequested) return@fold
+
+                            pendingConfirmationActions = gatedActions
                             pendingConfirmationCommand = cleanCommand
                             pendingConfirmationLatency = latency
-                            val plan = actions.mapIndexed { index, action ->
+                            val plan = gatedActions.mapIndexed { index, action ->
                                 buildString {
-                                    append("${index + 1}. ${action.action}")
+                                    append("\${index + confirmationIndex + 1}. \${action.action}")
                                     action.packageName?.let { append("\n  package: ").append(it) }
                                     action.label?.let { append("\n  app: ").append(it) }
                                     action.text?.let { append("\n  target: ").append(it) }
@@ -1000,31 +1004,42 @@ preflight = r'''                        // ERROR steps are shown in the plan and
                                     if (action.timeoutMs != 3000L) append("\n  timeout_ms: ").append(action.timeoutMs)
                                 }
                             }.joinToString("\n\n")
+                            val prepNote = if (safePrefix.isEmpty()) "" else "Safe research and preparation steps completed: " + safePrefix.size + "\n\n"
                             _state.value = AgentState.AwaitingConfirmation(
-                                "Task: " + cleanCommand + "\n\nReview the complete action plan before Jarvis does anything:\n" + plan + "\n\nAllow this task once?"
+                                "Task: " + cleanCommand + "\n\n" + prepNote +
+                                    "Review the remaining action plan before Jarvis changes external state:\n" +
+                                    plan + "\n\nAllow these actions once?"
                             )
                             return@fold
                         }
 
 '''
+
 anchor = "                        _state.value = AgentState.Running(\"executing " + chr(36) + "{actions.size} actions...\")"
 if s.count(anchor) != 1:
     raise SystemExit("AgentCore confirmation preflight anchor mismatch")
 s = s.replace(anchor, preflight + anchor, 1)
 
 method = '''    private fun requiresUserConfirmation(action: Action, taskCommand: String): Boolean {
-        // Keep ordinary research, navigation, reading, and reversible UI work autonomous.
-        // Ask only before commands or UI actions that can materially change external state.
+        // Keep research and preparation autonomous. Gate only irreversible external steps.
         val payload = listOfNotNull(action.text, action.value, action.prompt, action.message)
             .joinToString(" ").lowercase()
         val taskContext = taskCommand.lowercase()
-        // Gate the whole workflow, including generic Continue/Next/Confirm buttons.
-        val highImpactTask = Regex(
-            """\b(trade|trading|buy|sell|swap|memecoin|meme coin|crypto|token|stock|shares|wallet|payment|pay|invoice|transfer|withdraw|deposit|freelance|client|customer|accept order|accept contract|bid|заказ|клиент|оплат|плат[её]ж|кошел[её]к|перевод|вывод|пополн|торгов|купить|продать|обмен|акци|мемкоин|мем-коин|фриланс|договор|контракт|сч[её]т)\b"""
-        )
-        if (highImpactTask.containsMatchIn(taskContext)) return true
-        val sensitiveData = Regex("""\b(password|passcode|one[- ]time code|otp|verification code|private key|seed phrase|recovery phrase)\b""")
+        val sensitiveData = Regex("""\b(password|passcode|one[- ]time code|otp|verification code|private key|seed phrase|recovery phrase|пароль|код подтверждения|секретный ключ|сид-фраза|фраза восстановления)\b""")
         if (sensitiveData.containsMatchIn(payload)) return true
+
+        val transactionContext = Regex(
+            """\b(trade|trading|buy|sell|swap|crypto|token|stock|shares|payment|pay|transfer|withdraw|deposit|торгов|купить|продать|обмен|оплат|плат[её]ж|перевод|вывод|пополн|акци|мемкоин|мем-коин)\b"""
+        )
+        val freelanceContext = Regex(
+            """\b(freelance|client|customer|order|contract|job|bid|фриланс|клиент|заказ|договор|контракт|работа|отклик)\b"""
+        )
+        val irreversibleControl = Regex(
+            """\b(publish|post|send|submit|pay|purchase|buy|sell|swap|delete|remove|transfer|withdraw|deposit|place order|confirm payment|accept contract|accept order|bid|apply|approve|sign|отправ|оплат|купить|продать|обмен|перевод|вывод|пополн|принять|подтверд|опубликов|удалить|ставк|отклик|заявк)\b"""
+        )
+        val genericConfirmation = Regex(
+            """\b(confirm|approve|submit|accept|place order|review order|continue to checkout|подтвердить|принять|оформить заказ|отправить отклик|подать заявку)\b"""
+        )
 
         return when (action.action) {
             Action.RUN_COMMAND -> {
@@ -1035,57 +1050,28 @@ method = '''    private fun requiresUserConfirmation(action: Action, taskCommand
                 val externalCommit = Regex(
                     """\b(git\s+push|gh\s+pr\s+(create|merge|close)|gh\s+release\s+create|gh\s+repo\s+delete|gh\s+secret\s+(set|delete)|npm\s+publish|cargo\s+publish|aws\s+.*\b(delete|terminate|revoke)\b|kubectl\s+delete|terraform\s+destroy)\b"""
                 )
-                destructive.containsMatchIn(command) || externalCommit.containsMatchIn(command)
+                val financialCommand = Regex(
+                    """\b(send|transfer|withdraw|deposit|place order|buy|sell|swap|pay)\b"""
+                )
+                destructive.containsMatchIn(command) ||
+                    externalCommit.containsMatchIn(command) ||
+                    financialCommand.containsMatchIn(command)
             }
-            Action.TAP, Action.LONG_PRESS -> Regex(
-                """\b(publish|post|send|submit|pay|purchase|buy|delete|remove|transfer|withdraw|place order|confirm payment|accept contract)\b"""
-            ).containsMatchIn(payload)
+            Action.TAP, Action.LONG_PRESS -> {
+                irreversibleControl.containsMatchIn(payload) ||
+                    (genericConfirmation.containsMatchIn(payload) &&
+                        (transactionContext.containsMatchIn(taskContext) ||
+                            freelanceContext.containsMatchIn(taskContext)))
+            }
+            Action.TAP_COORDS -> Regex(
+                """\b(buy|sell|swap|transfer|withdraw|deposit|payment|pay|accept order|accept contract|submit proposal|send proposal|покуп|продаж|обмен|перевод|вывод|пополн|оплат|принять заказ|принять контракт|отправить отклик|подать заявку)\b"""
+            ).containsMatchIn(taskContext)
             else -> false
         }
     }
 
-    fun confirmPendingTask(confirmed: Boolean) {
-        val actions = pendingConfirmationActions ?: return
-        val command = pendingConfirmationCommand ?: return
-        val latency = pendingConfirmationLatency
-        pendingConfirmationActions = null
-        pendingConfirmationCommand = null
-        scope.launch {
-            taskMutex.withLock {
-                if (!confirmed) {
-                    graphifyRepo.logTask(command, "cancelled by user", universalAdapter.getProviderName(), latency)
-                    _state.value = AgentState.Done("Cancelled by user")
-                    return@withLock
-                }
-                _state.value = AgentState.Running("executing user-approved task...")
-                executeActions(actions)
-                val failure = _state.value as? AgentState.Error
-                if (failure != null) {
-                    graphifyRepo.logTask(command, "partial execution: " + failure.message, universalAdapter.getProviderName(), latency)
-                    _state.value = AgentState.Error(failure.message)
-                } else {
-                    val outputSummary = workingMemory.getAll().entries.joinToString(" | ") { (key, value) ->
-                        key + ": " + value.take(4000)
-                    }.take(12000)
-                    val outputKeys = workingMemory.getAll().keys.joinToString(", ")
-                    graphifyRepo.logTask(
-                        command,
-                        if (outputKeys.isBlank()) "actions executed; outcome requires verification"
-                        else "actions executed; outputs: " + outputKeys,
-                        universalAdapter.getProviderName(),
-                        latency
-                    )
-                    analysisEngine.analyzeLastTask()
-                    _state.value = AgentState.Done(
-                        "Actions finished; verify the final result" +
-                            if (outputSummary.isBlank()) "" else ". Output: " + outputSummary.take(7000)
-                    )
-                }
-            }
-        }
-    }
+    fun confirmPendingTask(confirmed: Boolean) {'''
 
-'''
 method_pattern = re.compile(r'(?ms)^    private fun requiresUserConfirmation\(action: Action\): Boolean \{.*?^    \}\n\n    fun confirmPendingTask\(confirmed: Boolean\) \{')
 if method_pattern.search(s):
     s, method_count = method_pattern.subn(method.rstrip(), s, count=1)
@@ -1513,16 +1499,17 @@ if s.count(old_voice) != 1:
 s = s.replace(old_voice, new_voice, 1)
 p.write_text(s)
 
-# Every executable action is held until the owner explicitly approves the full plan.
+# Execute reversible preparation autonomously; pause at the first external commitment.
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
 approval_start = s.find("private fun requiresUserConfirmation(action: Action, taskCommand: String): Boolean")
 approval_end = s.find("fun confirmPendingTask(confirmed: Boolean)", approval_start)
 approval_body = s[approval_start:approval_end] if approval_start >= 0 and approval_end > approval_start else ""
 if not all(marker in approval_body for marker in (
-    "Keep ordinary research", "highImpactTask.containsMatchIn(taskContext)",
+    "Keep ordinary research", "transactionContext.containsMatchIn(taskContext)",
+    "genericConfirmation.containsMatchIn(payload)",
     "sensitiveData.containsMatchIn(payload)", "Action.RUN_COMMAND ->",
-    "Action.TAP, Action.LONG_PRESS", "destructive.containsMatchIn(command)",
+    "Action.TAP, Action.LONG_PRESS", "Action.TAP_COORDS ->", "destructive.containsMatchIn(command)",
     "else -> false"
 )):
     raise SystemExit("Selective autonomous-action approval policy was not installed")
@@ -1737,9 +1724,10 @@ approval_start = s.find("private fun requiresUserConfirmation(action: Action, ta
 approval_end = s.find("fun confirmPendingTask(confirmed: Boolean)", approval_start)
 approval_body = s[approval_start:approval_end] if approval_start >= 0 and approval_end > approval_start else ""
 if not all(marker in approval_body for marker in (
-    "Keep ordinary research", "highImpactTask.containsMatchIn(taskContext)",
+    "Keep ordinary research", "transactionContext.containsMatchIn(taskContext)",
+    "genericConfirmation.containsMatchIn(payload)",
     "sensitiveData.containsMatchIn(payload)", "Action.RUN_COMMAND ->",
-    "Action.TAP, Action.LONG_PRESS", "destructive.containsMatchIn(command)",
+    "Action.TAP, Action.LONG_PRESS", "Action.TAP_COORDS ->", "destructive.containsMatchIn(command)",
     "else -> false"
 )):
     raise SystemExit("Selective autonomous-action approval policy missing from AgentCore")
