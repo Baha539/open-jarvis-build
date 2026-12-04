@@ -926,6 +926,141 @@ jobs:
           set -euo pipefail
           python3 .github/scripts/patch_owner_approval.py
 
+      - name: Fix execution truthfulness and add Russian interface
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+          s = p.read_text()
+          old = """                        executeActions(actions)
+
+                        graphifyRepo.logTask("""
+          new = """                        val executionSucceeded = executeActions(actions)
+                        if (!executionSucceeded) {
+                            val failure = (_state.value as? AgentState.Error)?.message ?: "One or more Android actions failed"
+                            graphifyRepo.logTask(cleanCommand, "failed: $failure", universalAdapter.getProviderName(), latency)
+                            return@fold
+                        }
+
+                        graphifyRepo.logTask("""
+          if s.count(old) != 1:
+              raise SystemExit("AgentCore success-state anchor mismatch")
+          s = s.replace(old, new, 1)
+          s, n = re.subn(r'private suspend fun executeActions\(actions: List<Action>\) \{',
+                         'private suspend fun executeActions(actions: List<Action>): Boolean {', s, count=1)
+          if n != 1:
+              raise SystemExit("AgentCore executor signature mismatch")
+          old_end = """        if (failures.isNotEmpty()) {
+            _state.value = AgentState.Error("Partial execution; remaining steps were attempted. " + failures.joinToString(" | ").take(1800))
+        }
+    }
+
+    private fun findPackageByLabel"""
+          new_end = """        if (failures.isNotEmpty()) {
+            _state.value = AgentState.Error("Не все действия выполнены: " + failures.joinToString(" | ").take(1600))
+            return false
+        }
+        return true
+    }
+
+    private fun findPackageByLabel"""
+          if s.count(old_end) != 1:
+              raise SystemExit("AgentCore executor result anchor mismatch")
+          p.write_text(s.replace(old_end, new_end, 1))
+
+          # Translate the visible dashboard labels and status strings into Russian.
+          p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
+          s = p.read_text()
+          translations = {
+              "Your device. Your commands.":"Ваш телефон. Ваши команды.",
+              "System Active":"Система активна",
+              "Tap to Activate":"Нажмите для запуска",
+              "Tasks Done":"Задания",
+              "Apps Used":"Приложения",
+              "Patterns":"Сценарии",
+              "RECENT TASKS":"ПОСЛЕДНИЕ ЗАДАНИЯ",
+              "see all →":"все →",
+              "No tasks yet. Try opening an app!":"Заданий пока нет. Попробуйте открыть приложение.",
+              "System App":"Системное приложение",
+              "done":"выполнено",
+              "failed":"ошибка",
+              "QUICK APPS":"БЫСТРЫЙ ДОСТУП"
+          }
+          for old, new in translations.items():
+              s = s.replace('"' + old + '"', '"' + new + '"')
+          p.write_text(s)
+
+          # Translate the floating panel used by the Android foreground service.
+          p = Path("source/app/src/main/java/com/openjarvis/ui/OverlayService.kt")
+          s = p.read_text()
+          for old, new in {
+              '"Ready"':'"Готов"',
+              '"Waiting for your approval"':'"Ожидается ваше подтверждение"',
+              '"Confirm Jarvis action plan"':'"Подтвердить план действий Jarvis"',
+              '"Allow once"':'"Разрешить один раз"',
+              '"Cancel"':'"Отмена"',
+              '"Enter a command"':'"Введите команду"',
+              '"Run command"':'"Выполнить команду"',
+              '"Jarvis is active"':'"Jarvis активен"'
+          }.items():
+              s = s.replace(old, new)
+          p.write_text(s)
+
+          # Translate the Compose overlay controls and status messages.
+          p = Path("source/app/src/main/java/com/openjarvis/ui/overlay/FloatingOverlayWidget.kt")
+          s = p.read_text()
+          for old, new in {
+              '"command..."':'"команда..."',
+              '"Collapse"':'"Свернуть"',
+              '"Ready"':'"Готов"',
+              '"Thinking..."':'"Думаю..."',
+              '"Running"':'"Выполняю"',
+              '"Done"':'"Готово"',
+              '"Error"':'"Ошибка"',
+              '"Send"':'"Отправить"',
+              '"Speak"':'"Говорить"',
+              '"Listening..."':'"Слушаю..."'
+          }.items():
+              s = s.replace(old, new)
+          p.write_text(s)
+
+          # Make app permission guidance Russian as well.
+          p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+          s = p.read_text()
+          for old, new in {
+              '"Permission Required"':'"Требуются разрешения"',
+              '"Open Jarvis needs accessibility and overlay permissions to control your device."':'"Для управления телефоном Jarvis нужны разрешения специальных возможностей и отображения поверх окон."',
+              '"Enable Accessibility Service"':'"Включить службу специальных возможностей"',
+              '"Enable Overlay Permission"':'"Разрешить отображение поверх окон"',
+              '"Jarvis is active"':'"Jarvis активен"'
+          }.items():
+              s = s.replace(old, new)
+          p.write_text(s)
+
+          # Keep the Android app's declared label and accessibility explanation localized.
+          p = Path("source/app/src/main/res/values/strings.xml")
+          s = p.read_text()
+          for old, new in {
+              "Open Jarvis uses accessibility to control your apps and perform actions on your device. This service is required for the AI agent to tap, type, and navigate apps.":"Open Jarvis использует специальные возможности для управления приложениями, нажатий, ввода текста и навигации по телефону.",
+              "Permission Required":"Требуются разрешения",
+              "Enable Accessibility Service":"Включить службу специальных возможностей",
+              "Enable Overlay Permission":"Разрешить отображение поверх окон",
+              "Grant Permissions":"Предоставить разрешения",
+              "Recent Tasks":"Последние задания",
+              "Settings":"Настройки",
+              "Voice Input":"Голосовой ввод",
+              "No recent tasks":"Нет недавних заданий",
+              "Task completed":"Задание выполнено",
+              "Task failed: %1$s":"Ошибка задания: %1$s"
+          }.items():
+              s = s.replace(old, new)
+          p.write_text(s)
+          print("EXECUTION RESULT AND RUSSIAN UI PATCHES APPLIED")
+          PY
       - name: Inspect generated AgentCore Kotlin source
         shell: bash
         run: |
