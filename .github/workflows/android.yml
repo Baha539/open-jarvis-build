@@ -1305,7 +1305,12 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/jarvis-apk-signature.txt"
           grep -q "Verifies" "$RUNNER_TEMP/jarvis-apk-signature.txt"
           if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
-            grep -q "Signer #1 certificate SHA-256 digest:" "$RUNNER_TEMP/jarvis-apk-signature.txt"
+            EXPECTED_CERT_SHA256="$(openssl pkcs12 -in "$JARVIS_KEYSTORE_PATH" -clcerts -nokeys -passin env:JARVIS_KEYSTORE_PASSWORD | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            ACTUAL_CERT_SHA256="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/jarvis-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            test -n "$EXPECTED_CERT_SHA256"
+            test -n "$ACTUAL_CERT_SHA256"
+            test "$EXPECTED_CERT_SHA256" = "$ACTUAL_CERT_SHA256"
+            echo "PERSISTENT_SIGNER_CERTIFICATE_MATCHED"
             echo "RELEASE_APK_SIGNATURE_VERIFIED"
           fi
           mkdir -p app/build/outputs/apk/release
