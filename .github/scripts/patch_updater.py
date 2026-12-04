@@ -3,6 +3,8 @@ import re
 root = Path("source")
 p = root / "app/build.gradle"
 s = p.read_text()
+if "androidx.work:work-runtime-ktx:" not in s:
+    s = s.replace("dependencies {", "dependencies {\n    implementation 'androidx.work:work-runtime-ktx:2.9.0'", 1)
 s, n = re.subn(r'versionCode 1\s+versionName "1\.0\.0"', 'def jarvisVersionCode = (project.findProperty("JARVIS_VERSION_CODE") ?: "1").toString().toInteger()\n        versionCode jarvisVersionCode\n        versionName "1.0." + jarvisVersionCode', s, count=1)
 if n != 1: raise SystemExit("Gradle version anchor mismatch")
 if "signingConfigs {" not in s:
@@ -43,6 +45,7 @@ xml.write_text('''<?xml version="1.0" encoding="utf-8"?>
 p = root / "app/src/main/java/com/openjarvis/AppUpdateManager.kt"
 p.write_text(r'''package com.openjarvis
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -56,12 +59,14 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
 
 object AppUpdateManager {
  private const val API = "https://api.github.com/repos/Baha539/open-jarvis-build/releases/latest"
  data class Update(val code: Long, val tag: String, val apk: File)
 
- suspend fun checkAndDownload(activity: Activity): Update? = withContext(Dispatchers.IO) {
+ suspend fun checkAndDownload(context: Context): Update? = withContext(Dispatchers.IO) {
   var c: HttpURLConnection? = null
   try {
    c = URL(API).openConnection() as HttpURLConnection
@@ -74,7 +79,7 @@ object AppUpdateManager {
    if (j.optBoolean("draft") || j.optBoolean("prerelease")) return@withContext null
    val tag = j.optString("tag_name")
    val code = tag.removePrefix("v").toLongOrNull() ?: return@withContext null
-   val pi = activity.packageManager.getPackageInfo(activity.packageName, 0)
+   val pi = context.packageManager.getPackageInfo(context.packageName, 0)
    val installed = if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
    if (code <= installed) return@withContext null
    val assets = j.optJSONArray("assets") ?: return@withContext null
@@ -88,12 +93,12 @@ object AppUpdateManager {
     }
    }
    val downloadUrl = url?.takeIf { it.startsWith("https://") } ?: return@withContext null
-   val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
+   val dir = File(context.cacheDir, "updates").apply { mkdirs() }
    val target = File(dir, "jarvis-" + code + ".apk")
    if (target.exists() && target.length() > 1048576L) {
-    val cached = activity.packageManager.getPackageArchiveInfo(target.absolutePath, 0)
+    val cached = context.packageManager.getPackageArchiveInfo(target.absolutePath, 0)
     val cachedCode = cached?.let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong() }
-    if (cached?.packageName == activity.packageName && cachedCode == code) return@withContext Update(code, tag, target)
+    if (cached?.packageName == context.packageName && cachedCode == code) return@withContext Update(code, tag, target)
     target.delete()
    }
    val temp = File(dir, "jarvis-" + code + ".part")
@@ -108,10 +113,10 @@ object AppUpdateManager {
    if (temp.length() < 1048576L) { temp.delete(); return@withContext null }
    val digest = MessageDigest.getInstance("SHA-256").digest(temp.readBytes()).joinToString("") { "%02x".format(it) }
    if (expected != null && !digest.equals(expected, true)) { temp.delete(); return@withContext null }
-   val archive = activity.packageManager.getPackageArchiveInfo(temp.absolutePath, 0)
+   val archive = context.packageManager.getPackageArchiveInfo(temp.absolutePath, 0)
        ?: run { temp.delete(); return@withContext null }
    val archiveCode = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong()
-   if (archive.packageName != activity.packageName || archiveCode != code) { temp.delete(); return@withContext null }
+   if (archive.packageName != context.packageName || archiveCode != code) { temp.delete(); return@withContext null }
    if (target.exists()) target.delete()
    if (!temp.renameTo(target)) { temp.copyTo(target, overwrite = true); temp.delete() }
    Update(code, tag, target)
@@ -134,18 +139,36 @@ object AppUpdateManager {
   }
  }
 }
+ 
+class JarvisUpdateWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+ override suspend fun doWork(): Result {
+  AppUpdateManager.checkAndDownload(applicationContext)
+  return Result.success()
+ }
+}
 ''')
 
 p = root / "app/src/main/java/com/openjarvis/ui/MainActivity.kt"
 s = p.read_text()
 if "import com.openjarvis.AppUpdateManager" not in s:
-    s = s.replace("package com.openjarvis.ui\n", "package com.openjarvis.ui\n\nimport com.openjarvis.AppUpdateManager\n", 1)
+    s = s.replace("package com.openjarvis.ui\n", "package com.openjarvis.ui\n\nimport com.openjarvis.AppUpdateManager\nimport com.openjarvis.JarvisUpdateWorker\nimport androidx.work.Constraints\nimport androidx.work.ExistingPeriodicWorkPolicy\nimport androidx.work.NetworkType\nimport androidx.work.PeriodicWorkRequestBuilder\nimport androidx.work.WorkManager\nimport java.util.concurrent.TimeUnit\n", 1)
 old = """        setContent {
             OpenJarvisTheme {
                 val context = LocalContext.current"""
 new = """        setContent {
             var pendingUpdate by remember { mutableStateOf<AppUpdateManager.Update?>(null) }
             LaunchedEffect(Unit) {
+                val updateConstraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val updateRequest = PeriodicWorkRequestBuilder<JarvisUpdateWorker>(15, TimeUnit.MINUTES)
+                    .setConstraints(updateConstraints)
+                    .build()
+                WorkManager.getInstance(this@MainActivity).enqueueUniquePeriodicWork(
+                    "jarvis-background-update-check",
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    updateRequest
+                )
                 var promptedCode = 0L
                 while (true) {
                     val found = AppUpdateManager.checkAndDownload(this@MainActivity)
