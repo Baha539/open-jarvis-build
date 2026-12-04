@@ -4,8 +4,19 @@ cd "$GITHUB_WORKSPACE"
 trap 'adb logcat -d -t 10000 > "$GITHUB_WORKSPACE/startup-logcat.txt" 2>/dev/null || true; adb shell uiautomator dump /sdcard/jarvis-failure-ui.xml >/dev/null 2>&1 || true; adb pull /sdcard/jarvis-failure-ui.xml "$GITHUB_WORKSPACE/jarvis-failure-ui.xml" >/dev/null 2>&1 || true; adb shell settings get secure enabled_accessibility_services > "$GITHUB_WORKSPACE/accessibility-setting.txt" 2>&1 || true; adb shell appops get com.openjarvis SYSTEM_ALERT_WINDOW > "$GITHUB_WORKSPACE/overlay-appop.txt" 2>&1 || true' EXIT
 
 APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/debug/app-debug.apk"
+PREVIOUS_APK="$GITHUB_WORKSPACE/previous-debug.apk"
 test -s "$APK"
+test -s "$PREVIOUS_APK"
+# Install vN, seed app-private data, then update to vN+1 with the same CI debug key.
+adb install -r "$PREVIOUS_APK"
+adb shell run-as com.openjarvis sh -c 'mkdir -p files; printf "jarvis-update-data-preserved" > files/update-preservation-check.txt'
 adb install -r "$APK"
+PRESERVED="$(adb shell run-as com.openjarvis cat files/update-preservation-check.txt | tr -d '\r')"
+if [ "$PRESERVED" != "jarvis-update-data-preserved" ]; then
+  echo "APP_DATA_LOST_DURING_IN_PLACE_UPGRADE" >&2
+  exit 1
+fi
+echo "IN_PLACE_UPGRADE_AND_APP_PRIVATE_DATA_PRESERVATION_PASSED"
 # Do not force-stop the package: Android treats force-stopped accessibility services as disabled.
 
 adb shell appops set com.openjarvis SYSTEM_ALERT_WINDOW allow
