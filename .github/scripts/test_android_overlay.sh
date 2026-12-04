@@ -14,6 +14,7 @@ adb push "$GITHUB_WORKSPACE/update-preservation-check.txt" /data/local/tmp/jarvi
 adb shell run-as com.openjarvis mkdir -p files
 adb shell run-as com.openjarvis cp /data/local/tmp/jarvis-update-preservation-check.txt files/update-preservation-check.txt
 adb install -r "$APK"
+adb shell pm grant com.openjarvis android.permission.POST_NOTIFICATIONS
 PRESERVED="$(adb shell run-as com.openjarvis cat files/update-preservation-check.txt | tr -d '\r')"
 if [ "$PRESERVED" != "jarvis-update-data-preserved" ]; then
   echo "APP_DATA_LOST_DURING_IN_PLACE_UPGRADE" >&2
