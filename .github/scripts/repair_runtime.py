@@ -3086,3 +3086,19 @@ if s.count(old_call) != 1:
 s = s.replace(old_call, new_call, 1)
 p.write_text(s)
 print("QWEN3_SECONDARY_PROVIDER_ENCRYPTED_AND_AUTOMATIC_FALLBACK_CONNECTED")
+ 
+# Fix locale-dependent score formatting reported by Android Lint.
+p = Path("source/app/src/main/java/com/openjarvis/intelligence/TaskRouter.kt")
+s = p.read_text()
+if "import java.util.Locale" not in s:
+    marker = "import kotlinx.coroutines.withContext\\n"
+    if s.count(marker) != 1:
+        raise SystemExit("TaskRouter Locale import anchor mismatch")
+    s = s.replace(marker, marker + "import java.util.Locale\\n", 1)
+old = 'String.format("%.2f", topApp?.score ?: 0f)'
+new = 'String.format(Locale.ROOT, "%.2f", topApp?.score ?: 0f)'
+if s.count(old) != 1:
+    raise SystemExit("TaskRouter score-format anchor mismatch")
+p.write_text(s.replace(old, new, 1))
+print("LINT_DEFAULT_LOCALE_FIXED")
+
