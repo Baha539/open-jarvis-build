@@ -44,6 +44,7 @@ anchor='''        BottomNavBar(
 }'''
 replacement='''        BottomNavBar(
             onSettingsClick = onOpenSettings,
+            onTasksClick = { historyFilter = "ALL"; showTaskHistory = true },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
         if (showTaskHistory) TaskHistoryDialog(
@@ -159,8 +160,40 @@ s=s.replace('''    val isSuccess = task.result.contains("Opened") || task.result
     val outcomeColor = when (outcome) { "SUCCESS" -> VoidColor.Green; "FAILED" -> VoidColor.Red; else -> VoidColor.Amber }''',1)
 s=s.replace('''text = if (isSuccess) "done" else "failed",''','''text = when (outcome) { "SUCCESS" -> "выполнено"; "FAILED" -> "ошибка"; else -> "неизвестно" },''',1)
 s=s.replace('''color = VoidColor.Green.copy(alpha = 0.12f)''','''color = outcomeColor.copy(alpha = 0.12f)''',1)
+# Wire the Tasks tab and app shortcuts to their real destinations.
+s=s.replace('''private fun BottomNavBar(
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier
+)''','''private fun BottomNavBar(
+    onSettingsClick: () -> Unit,
+    onTasksClick: () -> Unit,
+    modifier: Modifier = Modifier
+)''',1)
+s=s.replace('''                        modifier = Modifier.clickable {
+                            if (isSettings) onSettingsClick()
+                        }''','''                        modifier = Modifier.clickable {
+                            when (item) {
+                                "Settings" -> onSettingsClick()
+                                "Tasks" -> onTasksClick()
+                            }
+                        }''',1)
+if "import androidx.compose.ui.platform.LocalContext" not in s:
+    lines=s.splitlines()
+    lines.insert(1, "import androidx.compose.ui.platform.LocalContext")
+    s="\n".join(lines)+"\n"
+s=s.replace('''private fun AppTile(app: AppNode) {
+    Surface(
+        modifier = Modifier
+            .aspectRatio(1f)''','''private fun AppTile(app: AppNode) {
+    val context = LocalContext.current
+    Surface(
+        modifier = Modifier
+            .clickable {
+                context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { context.startActivity(it) }
+            }
+            .aspectRatio(1f)''',1)
 p.write_text(s)
-print("TASK_METRICS_HISTORY_PATCHED")
+print("TASK_METRICS_HISTORY_AND_NAVIGATION_PATCHED")
 
 # SETTINGS: real connection test + Android permission settings actions/status.
 p=root/"ui/settings/SettingsScreen.kt"; s=p.read_text()
