@@ -1558,6 +1558,9 @@ jobs:
               "app/src/main/java/com/openjarvis/agent/AgentCore.kt": [
                   "androidx.core.net.toUri",
               ],
+              "app/src/main/java/com/openjarvis/income/TerminalTrading.kt": [
+                  "androidx.core.net.toUri",
+              ],
               "app/src/main/java/com/openjarvis/agent/AppAccessPolicy.kt": [
                   "androidx.core.content.edit",
               ],
