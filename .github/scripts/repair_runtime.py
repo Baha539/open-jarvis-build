@@ -3769,7 +3769,7 @@ old_http = """            val builder = Request.Builder()
             
             HttpClient.client.newCall(builder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw Exception("HTTP \${response.code}")
+                    throw Exception("HTTP ${response.code}")
                 }
             }"""
 new_http = """            val endpoint = baseUrl.trim().trimEnd('/') + "/models"
@@ -3786,7 +3786,7 @@ new_http = """            val endpoint = baseUrl.trim().trimEnd('/') + "/models"
                 if (!response.isSuccessful) {
                     val detail = responseBody.take(240).replace("\\n", " ")
                     throw Exception(
-                        "HTTP \${response.code}" + if (detail.isBlank()) "" else ": $detail"
+                        "HTTP ${response.code}" + if (detail.isBlank()) "" else ": $detail"
                     )
                 }
             }"""
