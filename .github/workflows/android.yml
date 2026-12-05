@@ -1496,6 +1496,72 @@ jobs:
           LINT_FIX_STATUS=$?
           set -e
           echo "ANDROID_LINT_FIX_EXIT=$LINT_FIX_STATUS"
+          # Android Lint quick-fixes KTX calls but does not reliably add imports.
+          # Add the exact AndroidX extension imports required by the transformed source.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          imports = {
+              "app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt": [
+                  "androidx.annotation.RequiresApi",
+                  "androidx.core.graphics.scale",
+              ],
+              "app/src/main/java/com/openjarvis/agent/AgentCore.kt": [
+                  "androidx.core.net.toUri",
+              ],
+              "app/src/main/java/com/openjarvis/agent/AppAccessPolicy.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/AppUpdateManager.kt": [
+                  "androidx.core.net.toUri",
+              ],
+              "app/src/main/java/com/openjarvis/mcp/MCPManager.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/ui/MainActivity.kt": [
+                  "androidx.core.net.toUri",
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/ui/onboarding/OnboardingActivity.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/ui/OverlayService.kt": [
+                  "androidx.core.view.isVisible",
+              ],
+              "app/src/main/java/com/openjarvis/agent/RiskyActionConfirmation.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/vision/ScreenshotCapture.kt": [
+                  "androidx.core.graphics.createBitmap",
+              ],
+              "app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/voice/VoiceManager.kt": [
+                  "androidx.core.content.edit",
+              ],
+          }
+
+          for name, required in imports.items():
+              p = Path(name)
+              if not p.is_file():
+                  raise SystemExit(f"Required Kotlin source missing: {name}")
+              source = p.read_text()
+              lines = source.splitlines()
+              if not lines or not lines[0].startswith("package "):
+                  raise SystemExit(f"Package declaration not found: {name}")
+              missing = [item for item in required if f"import {item}" not in source]
+              if missing:
+                  lines[1:1] = [f"import {item}" for item in missing]
+                  p.write_text("\\n".join(lines) + "\\n")
+              print(f"ANDROIDX_IMPORT_AUDIT {name}: added={len(missing)}")
+
+          p = Path("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
+          source = p.read_text()
+          if "@androidx.annotation.RequiresApi(30)" not in source and "@RequiresApi(30)" not in source:
+              raise SystemExit("RequiresApi(30) annotation not found after lintFix")
+          print("KTX_IMPORT_PATCH_VERIFIED")
+          PY
           set +e
           gradle --no-daemon --max-workers=2 testDebugUnitTest lintDebug
           BUILD_STATUS=$?
