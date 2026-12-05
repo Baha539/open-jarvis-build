@@ -17,8 +17,8 @@ def once(source, old, new, label):
 # ---------------------------------------------------------------------------
 p = ROOT / "voice/AndroidTTSEngine.kt"
 s = p.read_text()
-s = once(s, "private var speechRate = 0.96f", "private var speechRate = 0.90f", "TTS speech rate")
-s = once(s, "private var pitch = 0.98f", "private var pitch = 0.82f", "TTS pitch")
+s = once(s, "private var speechRate = 0.92f", "private var speechRate = 0.88f", "TTS speech rate")
+s = once(s, "private var pitch = 0.86f", "private var pitch = 0.82f", "TTS pitch")
 s = s.replace(
     "isReady = engine.setLanguage(Locale(\"ru\", \"RU\")) >= TextToSpeech.LANG_AVAILABLE ||\n                    engine.setLanguage(Locale.US) >= TextToSpeech.LANG_AVAILABLE",
     "isReady = engine.setLanguage(Locale(\"ru\", \"RU\")) >= TextToSpeech.LANG_AVAILABLE"
