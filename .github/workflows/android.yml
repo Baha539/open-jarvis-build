@@ -1149,9 +1149,9 @@ jobs:
           # Upstream currently names this state Loaded (not ModelLoaded).
           s = s.replace("ModelManager.ModelState.ModelLoaded", "ModelManager.ModelState.Loaded")
           pattern = re.compile(
-              r"(?m)^(?P<indent>[ \\t]*)suspend fun complete\\(\\s*"
-              r"systemPrompt: String,\\s*userMessage: String\\s*"
-              r"\\): Result<String> = getActiveProvider\\(\\)\\.complete\\(systemPrompt, userMessage\\)$"
+              r"(?m)^(?P<indent>[ \t]*)suspend fun complete\(\s*"
+              r"systemPrompt: String,\s*userMessage: String\s*"
+              r"\): Result<String> = getActiveProvider\(\)\.complete\(systemPrompt, userMessage\)$"
           )
           new_method = """{indent}suspend fun complete(
           {indent}    systemPrompt: String,
