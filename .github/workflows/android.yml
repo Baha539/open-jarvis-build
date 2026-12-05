@@ -1493,7 +1493,330 @@ jobs:
             exit 1
           fi
           tail -n 1 "$REPORT"
-          if ! grep -Eq '^0 errors, 0 warnings        if: always()
+          if ! grep -Eq '^0 errors, 0 warnings
+        with:
+          name: open-jarvis-test-reports
+          path: |
+            source/app/build/reports/tests/
+            source/app/build/test-results/
+            source/app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+      - name: Build previous and update APKs for upgrade test
+        working-directory: source
+        shell: bash
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
+          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
+          JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
+          JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$JARVIS_KEYSTORE_BASE64" && -n "$JARVIS_KEYSTORE_PASSWORD" && -n "$JARVIS_KEY_ALIAS" && -n "$JARVIS_KEY_PASSWORD" ]]; then
+            echo "$JARVIS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/jarvis-release.p12"
+            export JARVIS_KEYSTORE_PATH="$RUNNER_TEMP/jarvis-release.p12"
+            export JARVIS_KEYSTORE_PASSWORD
+            openssl pkcs12 -in "$RUNNER_TEMP/jarvis-release.p12" -noout -passin env:JARVIS_KEYSTORE_PASSWORD
+            keytool -list -keystore "$RUNNER_TEMP/jarvis-release.p12" -storetype PKCS12 -storepass "$JARVIS_KEYSTORE_PASSWORD" -alias "$JARVIS_KEY_ALIAS" >/dev/null
+            echo "PERSISTENT_PKCS12_KEYSTORE_VALIDATED"
+            echo "JARVIS_KEYSTORE_PATH=$JARVIS_KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "JARVIS_KEYSTORE_PASSWORD=$JARVIS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_ALIAS=$JARVIS_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_PASSWORD=$JARVIS_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "JARVIS_SIGNING_MODE=persistent" >> "$GITHUB_ENV"
+            echo "PERSISTENT_KEY_ENABLED"
+          else
+            STORE_PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/jarvis-ephemeral.jks" -storetype JKS -storepass "$STORE_PASS" -keypass "$STORE_PASS" -alias jarvis-ephemeral -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Jarvis Temporary Build"
+            chmod 600 "$RUNNER_TEMP/jarvis-ephemeral.jks"
+            echo "JARVIS_KEYSTORE_PATH=$RUNNER_TEMP/jarvis-ephemeral.jks" >> "$GITHUB_ENV"
+            echo "JARVIS_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_ALIAS=jarvis-ephemeral" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "JARVIS_SIGNING_MODE=ephemeral" >> "$GITHUB_ENV"
+            echo "EPHEMERAL_SIGNING_KEY_CREATED_ON_GITHUB_RUNNER"
+          fi
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/previous-debug.apk"
+          NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleDebug
+          # Build prior and next signed Release APKs with the same persistent key.
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/previous-release.apk"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
+      - name: Build permanently signed release when signing secrets are configured
+        id: signed_release
+        working-directory: source
+        shell: bash
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${JARVIS_KEYSTORE_PATH:-}" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "APK_SIGNING_KEY_NOT_AVAILABLE"
+            exit 1
+          fi
+          NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/jarvis-apk-signature.txt"
+          grep -q "Verifies" "$RUNNER_TEMP/jarvis-apk-signature.txt"
+          if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
+            EXPECTED_CERT_SHA256="$(openssl pkcs12 -in "$JARVIS_KEYSTORE_PATH" -clcerts -nokeys -passin env:JARVIS_KEYSTORE_PASSWORD | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            ACTUAL_CERT_SHA256="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/jarvis-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            test -n "$EXPECTED_CERT_SHA256"
+            test -n "$ACTUAL_CERT_SHA256"
+            test "$EXPECTED_CERT_SHA256" = "$ACTUAL_CERT_SHA256"
+            echo "PERSISTENT_SIGNER_CERTIFICATE_MATCHED"
+            echo "RELEASE_APK_SIGNATURE_VERIFIED"
+          fi
+          mkdir -p app/build/outputs/apk/release
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/open-jarvis.apk
+          if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
+            echo "tag=v$NEXT_VERSION" >> "$GITHUB_OUTPUT"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "PERSISTENTLY_SIGNED_RELEASE_READY"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "TEMPORARILY_SIGNED_APK_READY: no public updater release will be published with a one-run key"
+          fi
+      - name: Upload APK
+        if: always() && hashFiles('source/app/build/outputs/apk/debug/app-debug.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-debug-apk
+          path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Upload signed release APK
+        if: always() && hashFiles('source/app/build/outputs/apk/release/open-jarvis.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-signed-release-apk
+          path: source/app/build/outputs/apk/release/open-jarvis.apk
+          if-no-files-found: error
+      - name: Enable KVM for Android emulator
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
+      - name: Launch APK in Android emulator and check startup
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 37
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/test_android_overlay.sh"
+      - name: Upload startup log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-startup-log
+          path: |
+            startup-logcat.txt
+            startup-before-input.txt
+            startup-logcat.txt
+            services.txt
+            accessibility-dump.txt
+            window-dump.txt
+            accessibility-setting.txt
+            overlay-appop.txt
+            overlay-appops.txt
+            jarvis-failure-ui.xml
+            jarvis-input-ui.xml
+            jarvis-command-ui.xml
+          if-no-files-found: ignore
+      - name: Publish signed APK release for in-app updater
+        if: steps.signed_release.outputs.ready == 'true' && vars.JARVIS_PUBLISH_RELEASE == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.signed_release.outputs.tag }}
+          name: Jarvis ${{ steps.signed_release.outputs.tag }}
+          generate_release_notes: true
+          files: source/app/build/outputs/apk/release/open-jarvis.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+ "$REPORT"; then
+            echo "ANDROID_LINT_NOT_CLEAN"
+            grep -E 'Warning:|Error:|[0-9]+ errors?, [0-9]+ warnings?' "$REPORT" || true
+            exit 1
+          fi
+          echo "ANDROID_LINT_ZERO_ERRORS_ZERO_WARNINGS"
+      - name: Upload unit-test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-test-reports
+          path: |
+            source/app/build/reports/tests/
+            source/app/build/test-results/
+            source/app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+      - name: Build previous and update APKs for upgrade test
+        working-directory: source
+        shell: bash
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
+          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
+          JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
+          JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$JARVIS_KEYSTORE_BASE64" && -n "$JARVIS_KEYSTORE_PASSWORD" && -n "$JARVIS_KEY_ALIAS" && -n "$JARVIS_KEY_PASSWORD" ]]; then
+            echo "$JARVIS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/jarvis-release.p12"
+            export JARVIS_KEYSTORE_PATH="$RUNNER_TEMP/jarvis-release.p12"
+            export JARVIS_KEYSTORE_PASSWORD
+            openssl pkcs12 -in "$RUNNER_TEMP/jarvis-release.p12" -noout -passin env:JARVIS_KEYSTORE_PASSWORD
+            keytool -list -keystore "$RUNNER_TEMP/jarvis-release.p12" -storetype PKCS12 -storepass "$JARVIS_KEYSTORE_PASSWORD" -alias "$JARVIS_KEY_ALIAS" >/dev/null
+            echo "PERSISTENT_PKCS12_KEYSTORE_VALIDATED"
+            echo "JARVIS_KEYSTORE_PATH=$JARVIS_KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "JARVIS_KEYSTORE_PASSWORD=$JARVIS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_ALIAS=$JARVIS_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_PASSWORD=$JARVIS_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "JARVIS_SIGNING_MODE=persistent" >> "$GITHUB_ENV"
+            echo "PERSISTENT_KEY_ENABLED"
+          else
+            STORE_PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/jarvis-ephemeral.jks" -storetype JKS -storepass "$STORE_PASS" -keypass "$STORE_PASS" -alias jarvis-ephemeral -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Jarvis Temporary Build"
+            chmod 600 "$RUNNER_TEMP/jarvis-ephemeral.jks"
+            echo "JARVIS_KEYSTORE_PATH=$RUNNER_TEMP/jarvis-ephemeral.jks" >> "$GITHUB_ENV"
+            echo "JARVIS_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_ALIAS=jarvis-ephemeral" >> "$GITHUB_ENV"
+            echo "JARVIS_KEY_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "JARVIS_SIGNING_MODE=ephemeral" >> "$GITHUB_ENV"
+            echo "EPHEMERAL_SIGNING_KEY_CREATED_ON_GITHUB_RUNNER"
+          fi
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/previous-debug.apk"
+          NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleDebug
+          # Build prior and next signed Release APKs with the same persistent key.
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/previous-release.apk"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
+      - name: Build permanently signed release when signing secrets are configured
+        id: signed_release
+        working-directory: source
+        shell: bash
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${JARVIS_KEYSTORE_PATH:-}" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "APK_SIGNING_KEY_NOT_AVAILABLE"
+            exit 1
+          fi
+          NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/jarvis-apk-signature.txt"
+          grep -q "Verifies" "$RUNNER_TEMP/jarvis-apk-signature.txt"
+          if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
+            EXPECTED_CERT_SHA256="$(openssl pkcs12 -in "$JARVIS_KEYSTORE_PATH" -clcerts -nokeys -passin env:JARVIS_KEYSTORE_PASSWORD | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            ACTUAL_CERT_SHA256="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/jarvis-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            test -n "$EXPECTED_CERT_SHA256"
+            test -n "$ACTUAL_CERT_SHA256"
+            test "$EXPECTED_CERT_SHA256" = "$ACTUAL_CERT_SHA256"
+            echo "PERSISTENT_SIGNER_CERTIFICATE_MATCHED"
+            echo "RELEASE_APK_SIGNATURE_VERIFIED"
+          fi
+          mkdir -p app/build/outputs/apk/release
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/open-jarvis.apk
+          if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
+            echo "tag=v$NEXT_VERSION" >> "$GITHUB_OUTPUT"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "PERSISTENTLY_SIGNED_RELEASE_READY"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "TEMPORARILY_SIGNED_APK_READY: no public updater release will be published with a one-run key"
+          fi
+      - name: Upload APK
+        if: always() && hashFiles('source/app/build/outputs/apk/debug/app-debug.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-debug-apk
+          path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Upload signed release APK
+        if: always() && hashFiles('source/app/build/outputs/apk/release/open-jarvis.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-signed-release-apk
+          path: source/app/build/outputs/apk/release/open-jarvis.apk
+          if-no-files-found: error
+      - name: Enable KVM for Android emulator
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
+      - name: Launch APK in Android emulator and check startup
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 37
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/test_android_overlay.sh"
+      - name: Upload startup log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-jarvis-startup-log
+          path: |
+            startup-logcat.txt
+            startup-before-input.txt
+            startup-logcat.txt
+            services.txt
+            accessibility-dump.txt
+            window-dump.txt
+            accessibility-setting.txt
+            overlay-appop.txt
+            overlay-appops.txt
+            jarvis-failure-ui.xml
+            jarvis-input-ui.xml
+            jarvis-command-ui.xml
+          if-no-files-found: ignore
+      - name: Publish signed APK release for in-app updater
+        if: steps.signed_release.outputs.ready == 'true' && vars.JARVIS_PUBLISH_RELEASE == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.signed_release.outputs.tag }}
+          name: Jarvis ${{ steps.signed_release.outputs.tag }}
+          generate_release_notes: true
+          files: source/app/build/outputs/apk/release/open-jarvis.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+ "$REPORT"; then
+            echo "ANDROID_LINT_NOT_CLEAN"
+            grep -E 'Warning:|Error:|[0-9]+ errors?, [0-9]+ warnings?' "$REPORT" || true
+            exit 1
+          fi
+          echo "ANDROID_LINT_ZERO_ERRORS_ZERO_WARNINGS"
+      - name: Upload unit-test and lint reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: open-jarvis-test-reports
