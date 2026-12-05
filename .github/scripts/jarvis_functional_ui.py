@@ -5,10 +5,11 @@ root=Path("source/app/src/main/java/com/openjarvis")
 # DASHBOARD: real task outcome metrics and clickable history.
 p=root/"ui/dashboard/DashboardScreen.kt"; s=p.read_text()
 if "import androidx.compose.foundation.BorderStroke" not in s:
-    marker = "package com.openjarvis.ui.dashboard\\n"
-    if s.count(marker) != 1:
+    lines = s.splitlines()
+    if not lines or lines[0] != "package com.openjarvis.ui.dashboard":
         raise SystemExit("Dashboard package import anchor mismatch")
-    s = s.replace(marker, marker + "\\nimport androidx.compose.foundation.BorderStroke\\n", 1)
+    lines.insert(1, "import androidx.compose.foundation.BorderStroke")
+    s = "\\n".join(lines) + "\\n"
 for imp in ["import androidx.compose.ui.draw.alpha", "import androidx.compose.foundation.lazy.items"]:
     if imp not in s:
         lines=s.splitlines()
