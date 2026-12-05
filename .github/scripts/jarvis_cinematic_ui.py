@@ -1,6 +1,12 @@
 from pathlib import Path
 import re
 
+def once(source, old, new, label):
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one exact anchor, found {count}")
+    return source.replace(old, new, 1)
+
 dashboard_path = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
 s = dashboard_path.read_text()
 
