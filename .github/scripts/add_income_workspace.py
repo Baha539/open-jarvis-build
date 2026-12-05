@@ -291,6 +291,145 @@ class MarketResearchWorkspace(context: Context) {
 """)
 print("MARKET_RESEARCH_AND_PAPER_TRADING=ADDED")
 
+
+# General-purpose per-order payment routing and explicitly gated live-trade execution contracts.
+# The user chooses the receiving rail for each customer/order; no provider is assumed.
+payment_route_marker = 'class PaymentManager(private val workspace: IncomeWorkspace) {'
+payment_route_code = """
+data class PaymentRoute(
+    val id: String,
+    val label: String,
+    val kind: String,
+    val destination: String,
+    val currency: String,
+    val instructions: String = "",
+    val providerReference: String = ""
+)
+
+data class PaymentRequest(
+    val orderId: String,
+    val customerName: String,
+    val amount: Double,
+    val currency: String,
+    val selectedRouteId: String,
+    val checkoutUrl: String = "",
+    val status: String = "awaiting_payment",
+    val providerPaymentId: String = ""
+)
+
+/** Stores owner-selected payout destinations per order (PayPal, bank/card, wallet, etc.). */
+class PaymentRoutingWorkspace(context: Context) {
+    private val prefs = context.getSharedPreferences("jarvis_payment_routes", Context.MODE_PRIVATE)
+
+    @Synchronized private fun read(key: String): JSONArray =
+        try { JSONArray(prefs.getString(key, "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+
+    @Synchronized private fun append(key: String, value: JSONObject) {
+        val rows = read(key); rows.put(value)
+        prefs.edit().putString(key, rows.toString()).apply()
+    }
+
+    fun saveRoute(route: PaymentRoute) = append("routes", JSONObject().apply {
+        put("id", route.id); put("label", route.label); put("kind", route.kind)
+        put("destination", route.destination); put("currency", route.currency)
+        put("instructions", route.instructions); put("providerReference", route.providerReference)
+    })
+
+    fun routes(): List<JSONObject> = rows("routes")
+    fun saveRequest(request: PaymentRequest) = append("requests", JSONObject().apply {
+        put("orderId", request.orderId); put("customerName", request.customerName)
+        put("amount", request.amount); put("currency", request.currency)
+        put("selectedRouteId", request.selectedRouteId); put("checkoutUrl", request.checkoutUrl)
+        put("status", request.status); put("providerPaymentId", request.providerPaymentId)
+    })
+    fun requests(): List<JSONObject> = rows("requests")
+
+    private fun rows(key: String): List<JSONObject> {
+        val a = read(key)
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+    }
+}
+
+/** Live order execution must be supplied by a real wallet/DEX adapter; never silently paper-fill. */
+data class LiveTradePolicy(
+    val enabled: Boolean,
+    val network: String,
+    val walletPublicAddress: String,
+    val maxPositionUsd: Double,
+    val maxDailyLossUsd: Double,
+    val allowedSymbols: Set<String>,
+    val requireOwnerApprovalPerTrade: Boolean = true
+)
+
+data class LiveTradeOrder(
+    val symbol: String,
+    val network: String,
+    val side: String,
+    val amountUsd: Double,
+    val slippageBps: Int,
+    val ownerApproved: Boolean,
+    val idempotencyKey: String
+)
+
+data class LiveTradeReceipt(
+    val transactionId: String,
+    val filledAmount: Double,
+    val averagePrice: Double,
+    val feeUsd: Double,
+    val confirmed: Boolean
+)
+
+interface LiveTradeExecutor {
+    suspend fun execute(order: LiveTradeOrder, policy: LiveTradePolicy): LiveTradeReceipt
+}
+
+/** Central fail-closed guard shared by any future real DEX adapter. */
+object LiveTradeGate {
+    fun validate(order: LiveTradeOrder, policy: LiveTradePolicy, dailyLossUsd: Double) {
+        require(policy.enabled) { "Live trading is disabled; configure it explicitly first" }
+        require(policy.walletPublicAddress.isNotBlank()) { "Connect a wallet first" }
+        require(order.network.equals(policy.network, ignoreCase = true)) { "Wrong network" }
+        require(order.symbol in policy.allowedSymbols) { "Asset is not allow-listed" }
+        require(order.amountUsd > 0.0 && order.amountUsd <= policy.maxPositionUsd) { "Position exceeds policy limit" }
+        require(dailyLossUsd < policy.maxDailyLossUsd) { "Daily loss limit reached" }
+        require(order.slippageBps in 1..300) { "Slippage limit must be 1-300 bps" }
+        require(order.ownerApproved) { "Owner approval required for live trade" }
+        require(order.idempotencyKey.isNotBlank()) { "Idempotency key required" }
+    }
+}
+"""
+income_file = Path("source/app/src/main/java/com/openjarvis/income/IncomeWorkspace.kt")
+income_text = income_file.read_text()
+if "class PaymentRoutingWorkspace" not in income_text:
+    if payment_route_marker not in income_text:
+        raise SystemExit("PaymentManager insertion anchor mismatch")
+    income_text = income_text.replace(payment_route_marker, payment_route_code + "\n" + payment_route_marker, 1)
+    income_file.write_text(income_text)
+
+agent = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+agent_text = agent.read_text()
+prompt_marker = "private val systemPrompt"
+prompt_start = agent_text.find(prompt_marker)
+triple_start = agent_text.find('"""', prompt_start)
+triple_end = agent_text.find('"""', triple_start + 3)
+if prompt_start < 0 or triple_start < 0 or triple_end < 0:
+    raise SystemExit("AgentCore system prompt insertion anchor mismatch")
+prompt = agent_text[triple_start + 3:triple_end]
+payment_trade_rules = [
+    "- PAYMENT ROUTING: For every new order, ask the owner which payout route to use for that specific customer/site (for example PayPal, bank/card checkout, or a crypto wallet). Save the selected route and currency for that order; do not assume one global payout method or invent account details.",
+    "- PAYMENT COLLECTION: If a site offers its own checkout, use that site's authorized checkout flow; otherwise present the owner-selected payment instructions to the customer. Mark money received only after a real provider confirmation or independently verifiable on-chain transaction.",
+    "- LIVE TRADE REQUESTS: Distinguish market analysis, paper trades, and live orders. Before any live order, verify the connected wallet/network, allow-listed asset, amount cap, daily loss cap, slippage cap and explicit owner approval. If no real signing/execution adapter is installed, state that live execution is unavailable and never simulate a successful fill.",
+    "- LIVE TRADE RESULTS: Report only the actual transaction signature, confirmed status, fill quantity, average execution price and fees returned by the execution adapter. Never claim an order was sent or filled based only on a drafted plan."
+]
+for rule in payment_trade_rules:
+    if rule not in prompt:
+        prompt = prompt.rstrip() + "\n" + rule + "\n"
+agent_text = agent_text[:triple_start + 3] + prompt + agent_text[triple_end:]
+agent.write_text(agent_text)
+print("PAYMENT_ROUTING=OWNER_SELECTS_PER_ORDER")
+print("LIVE_TRADE_POLICY=FAIL_CLOSED_APPROVAL_GATED")
+print("LIVE_TRADE_EXECUTOR=SECURE_ADAPTER_CONTRACT_ADDED")
+
 print("INCOME_WORKSPACE=ADDED")
 print("MODULES=AutonomousIncomeAgent,ClientManager,OrderManager,PaymentManager,ProfitTracker")
 print("PERSISTENCE=ANDROID_SHARED_PREFERENCES_JSON")
