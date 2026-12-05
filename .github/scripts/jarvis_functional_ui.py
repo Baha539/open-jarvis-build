@@ -4,6 +4,8 @@ root=Path("source/app/src/main/java/com/openjarvis")
 
 # DASHBOARD: real task outcome metrics and clickable history.
 p=root/"ui/dashboard/DashboardScreen.kt"; s=p.read_text()
+if "import androidx.compose.foundation.BorderStroke" not in s:
+    s=s.replace("package com.openjarvis.ui.dashboard\\n","package com.openjarvis.ui.dashboard\\n\\nimport androidx.compose.foundation.BorderStroke\\n",1)
 for imp in ["import androidx.compose.ui.draw.alpha", "import androidx.compose.foundation.lazy.items"]:
     if imp not in s:
         lines=s.splitlines()
@@ -197,6 +199,8 @@ print("TASK_METRICS_HISTORY_AND_NAVIGATION_PATCHED")
 
 # SETTINGS: real connection test + Android permission settings actions/status.
 p=root/"ui/settings/SettingsScreen.kt"; s=p.read_text()
+# Keep the permission row source-compatible while Android permission actions are wired.
+s=s.replace("private fun PermissionRow(title: String, subtitle: String, isGranted: Boolean, onClick: () -> Unit)", "private fun PermissionRow(title: String, subtitle: String, isGranted: Boolean = false, onClick: () -> Unit = {})")
 for imp in [
 'import android.content.ComponentName','import android.content.Intent','import android.provider.Settings',
 'import androidx.compose.ui.platform.LocalContext','import kotlinx.coroutines.launch',
