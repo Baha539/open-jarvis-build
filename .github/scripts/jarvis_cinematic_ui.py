@@ -135,11 +135,15 @@ intro_call = """                SettingsHeroCard()
                 
                 SectionLabel("ПОДКЛЮЧЕНИЕ ИИ")"""
 if "SettingsHeroCard()" not in s:
-    # Match the first section header even if an earlier patch localized its label.
-    match = re.search(r'(?m)^(?P<indent>[ \\t]*)SectionLabel\\("[^"]+"\\)', s)
+    # Use the provider card as a stable anchor; prior localization may remove section labels.
+    match = re.search(r'(?m)^(?P<indent>[ \\t]*)ProviderSelectorCard\\(', s)
     if not match:
-        raise SystemExit("Settings intro insertion anchor mismatch: no SectionLabel call")
-    s = s[:match.start()] + intro_call.replace("                ", match.group("indent")) + s[match.end():]
+        raise SystemExit("Settings intro insertion anchor mismatch: ProviderSelectorCard not found")
+    intro = """                SettingsHeroCard()
+                
+                Spacer(modifier = Modifier.height(22.dp))
+                """
+    s = s[:match.start()] + intro.replace("                ", match.group("indent")) + s[match.start():]
 
 settings_hero = r'''@Composable
 private fun SettingsHeroCard() {
