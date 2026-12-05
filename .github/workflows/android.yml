@@ -1220,7 +1220,7 @@ jobs:
           set -euo pipefail
           touch gradle.properties
           grep -q '^android.useAndroidX=' gradle.properties && sed -i 's/^android.useAndroidX=.*/android.useAndroidX=true/' gradle.properties || echo 'android.useAndroidX=true' >> gradle.properties
-          grep -q '^android.enableJetifier=' gradle.properties && sed -i 's/^android.enableJetifier=.*/android.enableJetifier=true/' gradle.properties || echo 'android.enableJetifier=true' >> gradle.properties
+          grep -q '^android.newDsl=' gradle.properties && sed -i 's/^android.newDsl=.*/android.newDsl=false/' gradle.properties || echo 'android.newDsl=false' >> gradle.properties
           grep -q '^org.gradle.jvmargs=' gradle.properties && sed -i 's#^org.gradle.jvmargs=.*#org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8#' gradle.properties || echo 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> gradle.properties
           echo 'org.gradle.parallel=false' >> gradle.properties
           echo 'org.gradle.workers.max=2' >> gradle.properties
