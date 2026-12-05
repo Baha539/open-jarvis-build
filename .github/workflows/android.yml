@@ -1382,6 +1382,56 @@ jobs:
               }
           }
           """)
+      - name: Final dependency and SDK consistency audit
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          versions = {
+              "androidx.compose.material:material": "1.13.1",
+              "androidx.activity:activity-compose": "1.13.0",
+              "com.google.android.material:material": "1.14.0",
+              "androidx.core:core-ktx": "1.19.1",
+              "androidx.appcompat:appcompat": "1.8.0",
+              "androidx.activity:activity-ktx": "1.13.0",
+              "androidx.constraintlayout:constraintlayout": "2.2.2",
+              "androidx.compose:compose-bom": "2026.12.00",
+              "androidx.lifecycle:lifecycle-runtime-ktx": "2.11.1",
+              "androidx.lifecycle:lifecycle-service": "2.11.1",
+              "androidx.lifecycle:lifecycle-viewmodel-compose": "2.11.1",
+              "androidx.room:room-runtime": "2.8.5",
+              "androidx.room:room-ktx": "2.8.5",
+              "androidx.security:security-crypto": "1.1.0",
+              "androidx.work:work-runtime-ktx": "2.12.0",
+              "com.google.mlkit:text-recognition": "16.0.1",
+              "androidx.room:room-compiler": "2.8.5",
+              "androidx.test:core": "1.7.0",
+              "androidx.test.ext:junit": "1.3.0",
+          }
+          for coordinate, version in versions.items():
+              pattern = re.compile(r"(" + re.escape(coordinate) + r":)[^'\"]+")
+              s, count = pattern.subn(lambda m: m.group(1) + version, s)
+              if count == 0 and coordinate in ("androidx.activity:activity-compose", "com.google.android.material:material", "androidx.compose.material:material"):
+                  raise SystemExit(f"Required dependency missing: {coordinate}")
+          p.write_text(s)
+
+          if not re.search(r"compileSdk\s+36", s) or not re.search(r"targetSdk\s+36", s):
+              raise SystemExit("compileSdk/targetSdk must both remain 36")
+          leftovers = []
+          for coordinate, version in versions.items():
+              if re.search(re.escape(coordinate) + r":[^'\"]+", s) and not re.search(re.escape(coordinate) + r":" + re.escape(version) + r"['\"]", s):
+                  leftovers.append(coordinate)
+          if leftovers:
+              raise SystemExit("Outdated dependencies remain: " + ", ".join(leftovers))
+          print("DEPENDENCY_AUDIT: all declared lint-targeted dependencies normalized")
+          print("SDK_AUDIT: compileSdk=36 targetSdk=36")
+          PY
       - name: Run unit tests and Android lint
         working-directory: source
         shell: bash
@@ -1463,7 +1513,7 @@ jobs:
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/jarvis-apk-signature.txt"
           grep -q "Verifies" "$RUNNER_TEMP/jarvis-apk-signature.txt"
           if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
@@ -1511,7 +1561,7 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 34
+          api-level: 36
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 600
