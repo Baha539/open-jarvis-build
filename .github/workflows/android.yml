@@ -1015,11 +1015,10 @@ jobs:
           if s.count(old_density) != 1:
               raise SystemExit("ScreenshotCapture density anchor mismatch")
           s = s.replace(old_density, new_density, 1)
-          old_flags = "                surface.allocation,\n                surface.allocation,"
-          new_flags = "                captureDensityDpi,\n                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,"
-          if s.count(old_flags) != 1:
-              raise SystemExit("ScreenshotCapture virtual display flags anchor mismatch")
-          s = s.replace(old_flags, new_flags, 1)
+          if s.count("surface.allocation") != 2:
+              raise SystemExit(f"ScreenshotCapture expected two surface.allocation arguments, found {s.count('surface.allocation')}")
+          s = s.replace("surface.allocation", "captureDensityDpi", 1)
+          s = s.replace("surface.allocation", "DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR", 1)
           p.write_text(s)
 
           print("JARVIS TASK RECOVERY PATCHES APPLIED")
