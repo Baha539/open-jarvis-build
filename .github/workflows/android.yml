@@ -1516,6 +1516,10 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/previous-debug.apk"
           NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleDebug
+          # Build prior and next signed Release APKs with the same persistent key.
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/previous-release.apk"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
       - name: Build permanently signed release when signing secrets are configured
         id: signed_release
         working-directory: source
