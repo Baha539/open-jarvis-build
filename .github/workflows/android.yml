@@ -1497,6 +1497,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Normalize the accessibility API annotation before Lint sees the source.
+          # Lint's UseRequiresApi quick-fix can retain the android.annotation prefix
+          # while adding androidx.annotation, producing an invalid qualified name.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
+          source = p.read_text()
+          lines = source.splitlines()
+          candidates = [i for i, line in enumerate(lines) if re.match(r"\\s*@(?:android\\.annotation\\.)?(?:androidx\\.annotation\\.)?(?:TargetApi|RequiresApi)\\(30\\)\\s*$", line)]
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected exactly one API-30 accessibility annotation, found {len(candidates)}")
+          lines[candidates[0]] = "    @RequiresApi(30)"
+          source_lines = lines
+          import_line = "import androidx.annotation.RequiresApi"
+          source_lines = [line for line in source_lines if line.strip() != import_line]
+          package_index = next((i for i, line in enumerate(source_lines) if line.startswith("package ")), None)
+          if package_index is None:
+              raise SystemExit("Accessibility Kotlin package declaration missing")
+          source_lines.insert(package_index + 1, import_line)
+          p.write_text("\\n".join(source_lines) + "\\n")
+          check = p.read_text()
+          if check.count(import_line) != 1 or check.count("@RequiresApi(30)") != 1:
+              raise SystemExit("Accessibility API annotation normalization failed")
+          if "android.annotation.androidx.annotation.RequiresApi" in check:
+              raise SystemExit("Malformed AndroidX annotation remains")
+          print("ACCESSIBILITY_REQUIRES_API_NORMALIZED")
+          PY
           # Apply Android Lint's source-level quick fixes BEFORE any Kotlin compilation.
           # The strict zero-warning gate below remains authoritative; a failed fixer is not hidden.
           set +e
