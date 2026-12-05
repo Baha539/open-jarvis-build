@@ -1566,55 +1566,22 @@ jobs:
 
           print("KTX_IMPORT_PATCH_VERIFIED")
           PY
-          # lintFix may report failure on its first pass because it rewrites sources
-          # after compilation. Re-run it against the now-patched sources; this pass
-          # must complete cleanly before tests and the authoritative lint report.
-          gradle --no-daemon --max-workers=2 :app:lintFix
-          echo "ANDROID_LINT_FIX_SECOND_PASS=SUCCESS"
-          # lintFix rewrites the platform API annotation into an AndroidX annotation.
-          # This service only needs the platform annotation; restore it after lintFix
-          # so the generated source has no unnecessary AndroidX annotation reference.
+          # lintFix is intentionally run only once. It applies source fixes, then this step
+          # adds any extension imports that Lint fails to insert. Running lintFix again
+          # recompiles while it is still mutating files and creates a nondeterministic
+          # compile failure. Keep the transformed source intact for the real checks.
           python3 - <<'PY'
           from pathlib import Path
-          import re
-
           p = Path("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
           source = p.read_text()
-          source = re.sub(
-              r"(?m)^\s*import androidx\.annotation\.RequiresApi\s*\n",
-              "",
-              source,
-          )
-          source = re.sub(
-              r"(?m)^\s*import androidx\.core\.graphics\.scale\s*\n",
-              "",
-              source,
-          )
-          source, count = re.subn(
-              r"@(?:androidx\.annotation\.)?RequiresApi\s*\(\s*30\s*\)",
-              "@android.annotation.TargetApi(30)",
-              source,
-          )
-          if count != 1:
-              raise SystemExit(f"Expected exactly one API-30 annotation rewrite, found {count}")
-          if "androidx.annotation.RequiresApi" in source or "androidx.core.graphics.scale" in source:
-              raise SystemExit("Unwanted AndroidX annotation/KTX reference remains")
-          p.write_text(source)
-          print("ACCESSIBILITY_API_ANNOTATION_NORMALIZED")
-          PY
-          echo "=== POST_LINTFIX ACCESSIBILITY SOURCE (LINES 170-188) ==="
-          nl -ba app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt | sed -n '170,188p'
-          echo "=== POST_LINTFIX ANDROIDX REFERENCES ==="
-          grep -n -E 'androidx|RequiresApi|TargetApi|\.scale\(' app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt || true
-          echo "=== POST_LINTFIX REFERENCE AUDIT ==="
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
-          lines = p.read_text().splitlines()
-          for n, line in enumerate(lines, 1):
-              if "androidx" in line:
-                  print(f"ANDROIDX_REFERENCE line={n}: {line.strip()}")
-          print(f"SOURCE_LINES={len(lines)}")
+          required = ["import androidx.annotation.RequiresApi", "import androidx.core.graphics.scale"]
+          missing = [item for item in required if source.count(item) != 1]
+          if missing:
+              raise SystemExit("Accessibility source missing required imports: " + repr(missing))
+          print("ACCESSIBILITY_LINT_IMPORTS_VERIFIED")
+          for number, line in enumerate(source.splitlines(), 1):
+              if 165 <= number <= 205:
+                  print(f"{number}: {line}")
           PY
           set +e
           gradle --no-daemon --max-workers=2 testDebugUnitTest lintDebug
