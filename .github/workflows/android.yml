@@ -33,7 +33,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses
           set -o pipefail
-          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-37" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
@@ -76,7 +76,7 @@ jobs:
           s = p.read_text()
           replacements = [
               ("id 'org.jetbrains.kotlin.plugin.serialization' version '1.9.20'", "id 'org.jetbrains.kotlin.plugin.serialization' version '2.5.0'\n    id 'org.jetbrains.kotlin.plugin.compose'"),
-              ("    compileSdk 34", "    compileSdk 36"),
+              ("    compileSdk 34", "    compileSdk {\n        version = release(37) {\n            minorApiLevel = 1\n        }\n    }"),
               ("        targetSdk 34", "        targetSdk 36"),
               ("    composeOptions {\n        kotlinCompilerExtensionVersion '1.5.5'\n    }\n", ""),
               ("androidx.compose.material:material:1.5.4", "androidx.compose.material:material:1.13.1"),
@@ -1428,8 +1428,8 @@ jobs:
                   raise SystemExit(f"Required dependency missing: {coordinate}")
           p.write_text(s)
 
-          if not re.search(r"compileSdk\s+36", s) or not re.search(r"targetSdk\s+36", s):
-              raise SystemExit("compileSdk/targetSdk must both remain 36")
+          if not re.search(r"compileSdk\s*\{\s*version\s*=\s*release\(37\)\s*\{\s*minorApiLevel\s*=\s*1", s) or not re.search(r"targetSdk\s+36", s):
+              raise SystemExit("compileSdk must be 37.1 and targetSdk must remain 36")
           leftovers = []
           for coordinate, version in versions.items():
               if re.search(re.escape(coordinate) + r":[^'\"]+", s) and not re.search(re.escape(coordinate) + r":" + re.escape(version) + r"['\"]", s):
@@ -1437,7 +1437,7 @@ jobs:
           if leftovers:
               raise SystemExit("Outdated dependencies remain: " + ", ".join(leftovers))
           print("DEPENDENCY_AUDIT: all declared lint-targeted dependencies normalized")
-          print("SDK_AUDIT: compileSdk=36 targetSdk=36")
+          print("SDK_AUDIT: compileSdk=37.1 targetSdk=36")
           PY
       - name: Run unit tests and Android lint
         working-directory: source
