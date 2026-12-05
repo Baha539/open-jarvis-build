@@ -3504,7 +3504,7 @@ if "fun startAssistant()" not in s:
         _state.value = VoiceState.Idle
     }
 
-    fun speak(text: String, onDone: (() -> Unit)? = null) {
+    fun speakAndThen(text: String, onDone: () -> Unit) {
         if (isSpeakResultsEnabled()) ttsEngine.speak(text, onDone) else onDone?.invoke()
     }
 
@@ -3577,7 +3577,7 @@ new_effect = '''                LaunchedEffect(voiceState) {
                                         "yes", "confirm", "approve", "continue" -> agentCore.confirmPendingTask(true)
                                         "нет", "не надо", "отмена", "отменяю", "стоп",
                                         "no", "cancel", "deny", "stop" -> agentCore.confirmPendingTask(false)
-                                        else -> voiceManager.speak("Скажите да для подтверждения или нет для отмены") {
+                                        else -> voiceManager.speakAndThen("Скажите да для подтверждения или нет для отмены") {
                                             if (voiceManager.isAssistantActive()) voiceManager.startListening()
                                         }
                                     }
@@ -3602,17 +3602,17 @@ new_effect = '''                LaunchedEffect(voiceState) {
                 LaunchedEffect(agentState) {
                     when (val currentAgentState = agentState) {
                         is AgentState.AwaitingConfirmation -> {
-                            if (assistantActive) voiceManager.speak(currentAgentState.message) {
+                            if (assistantActive) voiceManager.speakAndThen(currentAgentState.message) {
                                 if (voiceManager.isAssistantActive()) voiceManager.startListening()
                             }
                         }
                         is AgentState.Done -> {
-                            if (assistantActive) voiceManager.speak(currentAgentState.result) {
+                            if (assistantActive) voiceManager.speakAndThen(currentAgentState.result) {
                                 if (voiceManager.isAssistantActive()) voiceManager.startListening()
                             }
                         }
                         is AgentState.Error -> {
-                            if (assistantActive) voiceManager.speak(currentAgentState.message) {
+                            if (assistantActive) voiceManager.speakAndThen(currentAgentState.message) {
                                 if (voiceManager.isAssistantActive()) voiceManager.startListening()
                             }
                         }
