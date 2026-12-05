@@ -105,20 +105,21 @@ settings_path = Path("source/app/src/main/java/com/openjarvis/ui/settings/Settin
 s = settings_path.read_text()
 if "import androidx.compose.ui.graphics.Brush" not in s:
     s = s.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.Brush\n", 1)
-anchor = '                SectionLabel("AI PROVIDER")'
+anchor_candidates = [
+    '                SectionLabel("AI PROVIDER")',
+    '                SectionLabel("ПОДКЛЮЧЕНИЕ ИИ")',
+    '                SectionLabel("МОДЕЛЬ ИИ")',
+]
 intro_call = """                SettingsHeroCard()
                 
                 Spacer(modifier = Modifier.height(22.dp))
                 
                 SectionLabel("ПОДКЛЮЧЕНИЕ ИИ")"""
-if s.count(anchor) == 1:
-    s = s.replace(anchor, intro_call, 1)
+matches = [a for a in anchor_candidates if s.count(a) == 1]
+if len(matches) == 1:
+    s = s.replace(matches[0], intro_call, 1)
 elif "SettingsHeroCard()" not in s:
-    raise SystemExit("Settings intro insertion anchor mismatch")
-s = s.replace('SectionLabel("VOICE")', 'SectionLabel("ГОЛОСОВОЕ УПРАВЛЕНИЕ")')
-s = s.replace('SectionLabel("PERMISSIONS")', 'SectionLabel("РАЗРЕШЕНИЯ ТЕЛЕФОНА")')
-s = s.replace('SectionLabel("ABOUT")', 'SectionLabel("О ПРИЛОЖЕНИИ")')
-s = s.replace('text = "Settings",', 'text = "Настройки Jarvis",', 1)
+    raise SystemExit("Settings intro insertion anchor mismatch: " + repr([(a, s.count(a)) for a in anchor_candidates]))
 
 settings_hero = r'''@Composable
 private fun SettingsHeroCard() {
