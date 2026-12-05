@@ -3666,7 +3666,7 @@ s = s.replace("    private lateinit var voiceManager: VoiceManager\n", "")
 s = s.replace("        voiceManager = VoiceManager(this)\n", "")
 s = s.replace("                val voiceState by voiceManager.state.collectAsState()\n", "")
 s = s.replace("                val assistantActive by voiceManager.assistantActive.collectAsState()\n", "")
-effect_pattern = re.compile(r'(?ms)^                LaunchedEffect\\(voiceState\\) \\{.*?^                \\}\\n\\n                LaunchedEffect\\(agentState\\) \\{.*?^                \\}\\n')
+effect_pattern = re.compile(r'(?ms)^                LaunchedEffect\(voiceState\) \{.*?^                \}\n\n                LaunchedEffect\(agentState\) \{.*?^                \}\n')
 s, effect_count = effect_pattern.subn("", s, count=1)
 if effect_count != 1:
     raise SystemExit("MainActivity duplicate Activity-owned voice effects not found")
