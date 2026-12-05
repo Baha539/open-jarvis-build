@@ -3521,8 +3521,10 @@ p.write_text(s)
 p = Path("source/app/src/main/java/com/openjarvis/voice/AndroidSTTEngine.kt")
 s = p.read_text()
 old_language = 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())'
-if s.count(old_language) != 1: raise SystemExit("STT language anchor mismatch")
-s = s.replace(old_language, 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")\n            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")', 1)
+if s.count(old_language) == 1:
+    s = s.replace(old_language, 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")\n            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")', 1)
+elif 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")' not in s:
+    raise SystemExit("STT language anchor mismatch: neither default locale nor existing Russian locale found")
 p.write_text(s)
 
 p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
