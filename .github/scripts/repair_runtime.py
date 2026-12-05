@@ -1264,7 +1264,7 @@ p = Path("source/app/src/main/java/com/openjarvis/accessibility/JarvisAccessibil
 s = p.read_text()
 imports = [
     "import android.graphics.Bitmap",
-    "import android.os.Build",
+
     "import android.util.Base64",
     "import android.view.Display",
     "import java.io.ByteArrayOutputStream",
@@ -1278,9 +1278,6 @@ for imp in imports:
                       "import android.accessibilityservice.AccessibilityService\n" + imp + "\n", 1)
 method = r'''    @android.annotation.TargetApi(30)
     suspend fun captureScreenshotBase64(): String {
-        if (Build.VERSION.SDK_INT < 30) {
-            throw UnsupportedOperationException("Android 11 or later is required for accessibility screenshot capture")
-        }
         return suspendCancellableCoroutine { continuation ->
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
                 override fun onSuccess(screenshot: ScreenshotResult) {
@@ -1447,9 +1444,15 @@ if "For screenshot requests, capture the actual display and send the image to th
     s = s.replace(anchor,
         "- For screenshot requests, capture the actual display and send the image to the configured vision-capable provider; do not substitute OCR text\n" + anchor, 1)
 shot_anchor = 'Action.SCREENSHOT -> "Screenshot capture requires Android screen-capture consent; use read_screen for accessible text"'
+if "import android.os.Build" not in s:
+    s = s.replace("package com.openjarvis.agent\\n",
+                  "package com.openjarvis.agent\\n\\nimport android.os.Build\\n", 1)
 shot_case = r'''Action.SCREENSHOT -> {
                         val service = JarvisAccessibilityService.instance
                             ?: throw IllegalStateException("Enable Jarvis Accessibility Service before taking a screenshot")
+                        if (Build.VERSION.SDK_INT < 30) {
+                            throw UnsupportedOperationException("Screenshot capture requires Android 11 or later")
+                        }
                         val imageBase64 = service.captureScreenshotBase64()
                         val question = action.prompt ?: "Describe the visible screen. Read visible text and explain the important controls."
                         val analysis = universalAdapter.completeWithImage(systemPrompt, question, imageBase64).getOrThrow()
