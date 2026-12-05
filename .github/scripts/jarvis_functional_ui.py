@@ -33,7 +33,8 @@ s=s.replace('''            StatsRow(tasks = recentTasks, alpha = statsAlpha)''',
                 alpha = statsAlpha,
                 onTasksClick = { historyFilter = "ALL"; showTaskHistory = true },
                 onSuccessClick = { historyFilter = "SUCCESS"; showTaskHistory = true },
-                onFailedClick = { historyFilter = "FAILED"; showTaskHistory = true }
+                onFailedClick = { historyFilter = "FAILED"; showTaskHistory = true },
+                onUnknownClick = { historyFilter = "UNKNOWN"; showTaskHistory = true }
             )''',1)
 s=s.replace('''            RecentTasksSection(tasks = recentTasks, alpha = tasksAlpha)''','''            RecentTasksSection(tasks = recentTasks, alpha = tasksAlpha,
                 onSeeAll = { historyFilter = "ALL"; showTaskHistory = true })''',1)
@@ -70,7 +71,7 @@ stats='''private fun taskOutcome(task: TaskNode): String {
 @Composable
 private fun StatsRow(
     tasks: List<TaskNode>, appCount: Int, patternCount: Int, alpha: Float,
-    onTasksClick: () -> Unit, onSuccessClick: () -> Unit, onFailedClick: () -> Unit
+    onTasksClick: () -> Unit, onSuccessClick: () -> Unit, onFailedClick: () -> Unit, onUnknownClick: () -> Unit
 ) {
     val ok = tasks.count { taskOutcome(it) == "SUCCESS" }
     val failed = tasks.count { taskOutcome(it) == "FAILED" }
@@ -82,11 +83,9 @@ private fun StatsRow(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard(tasks.size, "ВСЕГО ЗАДАЧ", Modifier.weight(1f), onTasksClick)
-            StatCard(appCount, "ПРИЛОЖЕНИЯ", Modifier.weight(1f), onTasksClick)
-            StatCard(patternCount, "СЦЕНАРИИ", Modifier.weight(1f), onTasksClick)
+            StatCard(unknown, "БЕЗ РЕЗУЛЬТАТА", Modifier.weight(1f), onUnknownClick)
         }
-        if (unknown > 0) Text(unknown.toString() + " задач без подтверждённого результата", color = VoidColor.Amber, fontSize = 10.sp)
-        Text("Последние " + tasks.size + " записей локальной истории", color = VoidColor.TextDisabled, fontSize = 9.sp)
+        Text("Последние " + tasks.size + " записей локальной истории (максимум 1000)", color = VoidColor.TextDisabled, fontSize = 9.sp)
     }
 }
 
@@ -112,6 +111,7 @@ private fun TaskHistoryDialog(
     val filtered = when (selectedFilter) {
         "SUCCESS" -> tasks.filter { taskOutcome(it) == "SUCCESS" }
         "FAILED" -> tasks.filter { taskOutcome(it) == "FAILED" }
+        "UNKNOWN" -> tasks.filter { taskOutcome(it) == "UNKNOWN" }
         else -> tasks
     }
     AlertDialog(
@@ -120,7 +120,7 @@ private fun TaskHistoryDialog(
         text = {
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("ALL" to "Все", "SUCCESS" to "Успешные", "FAILED" to "Ошибки").forEach { pair ->
+                    listOf("ALL" to "Все", "SUCCESS" to "Успешные", "FAILED" to "Ошибки", "UNKNOWN" to "Без статуса").forEach { pair ->
                         FilterChip(selected = selectedFilter == pair.first, onClick = { onFilterChange(pair.first) }, label = { Text(pair.second, fontSize = 10.sp) })
                     }
                 }
