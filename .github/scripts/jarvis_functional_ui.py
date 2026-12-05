@@ -313,7 +313,7 @@ private fun PermissionRow(title: String, subtitle: String, isGranted: Boolean, o
                 Text(title, color = VoidColor.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Text(subtitle, color = statusColor, fontSize = 10.sp)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Открыть настройки", tint = statusColor)
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "Открыть настройки", tint = statusColor)
         }
     }
 }
