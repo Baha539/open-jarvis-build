@@ -77,7 +77,7 @@ jobs:
           s = p.read_text()
           # RequiresApi is referenced by the Android Lint quick-fix in the accessibility service.
           # Declare the annotation artifact directly instead of relying on transitive dependencies.
-          annotation_dependency = "    implementation 'androidx.annotation:annotation:1.9.1'\n"
+          annotation_dependency = "    implementation 'androidx.annotation:annotation:1.11.0'\n"
           if "androidx.annotation:annotation:" not in s:
               if s.count("dependencies {") != 1:
                   raise SystemExit("app dependencies block anchor mismatch")
