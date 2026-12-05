@@ -77,6 +77,14 @@ jobs:
           s = p.read_text()
           # RequiresApi is referenced by the Android Lint quick-fix in the accessibility service.
           # Declare the annotation artifact directly instead of relying on transitive dependencies.
+          annotation_old = "implementation 'androidx.annotation:annotation:1.9.1'"
+          annotation_new = "implementation 'androidx.annotation:annotation:1.11.0'"
+          if s.count(annotation_old) == 1:
+              s = s.replace(annotation_old, annotation_new, 1)
+          elif s.count(annotation_new) == 1:
+              pass
+          elif "androidx.annotation:annotation:" in s:
+              raise SystemExit("app/build.gradle: unexpected or duplicate androidx.annotation dependency")
           annotation_dependency = "    implementation 'androidx.annotation:annotation:1.11.0'\n"
           if "androidx.annotation:annotation:" not in s:
               if s.count("dependencies {") != 1:
