@@ -33,12 +33,88 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses
           set -o pipefail
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-37" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.2'
+          gradle-version: '9.6.0'
       - name: Download Open Jarvis
         run: git clone --no-checkout https://github.com/tokenarc/open-jarvis.git source && git -C source fetch --depth 1 origin 04873998933830ce582018fe4664ebce5ec64d2f && git -C source checkout --detach 04873998933830ce582018fe4664ebce5ec64d2f
+      - name: Upgrade Android build toolchain and dependencies
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              count = s.count(old)
+              if count != 1:
+                  raise SystemExit(f"{path}: expected one anchor, found {count}: {old!r}")
+              p.write_text(s.replace(old, new, 1))
+
+          replace_once("build.gradle",
+              "id 'com.android.application' version '8.2.0' apply false",
+              "id 'com.android.application' version '9.4.0' apply false")
+          replace_once("build.gradle",
+              "id 'org.jetbrains.kotlin.android' version '1.9.20' apply false",
+              "id 'org.jetbrains.kotlin.android' version '2.5.0' apply false")
+          replace_once("build.gradle",
+              "id 'com.google.devtools.ksp' version '1.9.20-1.0.14' apply false",
+              "id 'com.google.devtools.ksp' version '2.3.14' apply false")
+          p = Path("build.gradle")
+          s = p.read_text()
+          anchor = "    id 'com.google.devtools.ksp' version '2.3.14' apply false"
+          if s.count(anchor) != 1:
+              raise SystemExit("root compose plugin anchor mismatch")
+          s = s.replace(anchor, anchor + "\n    id 'org.jetbrains.kotlin.plugin.compose' version '2.5.0' apply false", 1)
+          p.write_text(s)
+
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          replacements = [
+              ("id 'org.jetbrains.kotlin.plugin.serialization' version '1.9.20'", "id 'org.jetbrains.kotlin.plugin.serialization' version '2.5.0'\n    id 'org.jetbrains.kotlin.plugin.compose'"),
+              ("    compileSdk 34", "    compileSdk 37"),
+              ("        targetSdk 34", "        targetSdk 37"),
+              ("    composeOptions {\n        kotlinCompilerExtensionVersion '1.5.5'\n    }\n", ""),
+              ("androidx.compose.material:material:1.5.4", "androidx.compose.material:material:1.13.1"),
+              ("androidx.activity:activity-compose:1.8.2", "androidx.activity:activity-compose:1.13.0"),
+              ("com.google.android.material:material:1.11.0", "com.google.android.material:material:1.14.0"),
+              ("androidx.core:core-ktx:1.12.0", "androidx.core:core-ktx:1.19.1"),
+              ("androidx.appcompat:appcompat:1.6.1", "androidx.appcompat:appcompat:1.8.0"),
+              ("androidx.activity:activity-ktx:1.8.2", "androidx.activity:activity-ktx:1.13.0"),
+              ("androidx.constraintlayout:constraintlayout:2.1.4", "androidx.constraintlayout:constraintlayout:2.2.2"),
+              ("androidx.compose:compose-bom:2023.10.01", "androidx.compose:compose-bom:2026.12.00"),
+              ("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0", "androidx.lifecycle:lifecycle-runtime-ktx:2.11.1"),
+              ("androidx.lifecycle:lifecycle-service:2.7.0", "androidx.lifecycle:lifecycle-service:2.11.1"),
+              ("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0", "androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1"),
+              ("androidx.room:room-runtime:2.6.1", "androidx.room:room-runtime:2.8.5"),
+              ("androidx.room:room-ktx:2.6.1", "androidx.room:room-ktx:2.8.5"),
+              ("androidx.security:security-crypto:1.1.0-alpha06", "androidx.security:security-crypto:1.1.0"),
+              ("androidx.work:work-runtime-ktx:2.9.0", "androidx.work:work-runtime-ktx:2.12.0"),
+              ("com.google.mlkit:text-recognition:16.0.0", "com.google.mlkit:text-recognition:16.0.1"),
+              ("androidx.room:room-compiler:2.6.1", "androidx.room:room-compiler:2.8.5"),
+              ("androidx.test:core:1.5.0", "androidx.test:core:1.7.0"),
+              ("androidx.test.ext:junit:1.1.5", "androidx.test.ext:junit:1.3.0"),
+          ]
+          for old, new in replacements:
+              count = s.count(old)
+              if count != 1:
+                  raise SystemExit(f"app/build.gradle: expected one {old!r}, found {count}")
+              s = s.replace(old, new, 1)
+          p.write_text(s)
+
+          p = Path("gradle.properties")
+          s = p.read_text() if p.exists() else ""
+          if "android.builtInKotlin=false" not in s:
+              s += "\nandroid.builtInKotlin=false\n"
+          p.write_text(s)
+          print("TOOLCHAIN: AGP 9.4.0 / Gradle 9.6.0 / Kotlin 2.5.0 / KSP 2.3.14 / SDK 37")
+          print("DEPENDENCIES: all 19 lint-reported dependencies updated to lint-recommended stable versions")
+          print("TARGET SDK: 37")
+          PY
       - name: Patch Kotlin compilation errors
         shell: bash
         run: |
