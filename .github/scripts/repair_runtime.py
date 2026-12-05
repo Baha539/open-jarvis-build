@@ -3565,7 +3565,7 @@ old_collect = "                val voiceState by voiceManager.state.collectAsSta
 if s.count(old_collect) != 1: raise SystemExit("MainActivity voice collector anchor mismatch")
 s = s.replace(old_collect, old_collect + "\n                val assistantActive by voiceManager.assistantActive.collectAsState()", 1)
 
-voice_effect_pattern = re.compile(r'(?ms)^                LaunchedEffect\\(voiceState\\) \\{.*?^                \\}')
+voice_effect_pattern = re.compile(r'(?ms)^                LaunchedEffect\(voiceState\) \{.*?^                \}')
 matches = list(voice_effect_pattern.finditer(s))
 if len(matches) != 1: raise SystemExit("MainActivity voice effect anchor mismatch: " + str(len(matches)))
 new_effect = '''                LaunchedEffect(voiceState) {
