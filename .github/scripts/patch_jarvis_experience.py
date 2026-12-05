@@ -1,0 +1,221 @@
+from pathlib import Path
+
+ROOT = Path("source/app/src/main/java/com/openjarvis")
+service_path = ROOT / "ui/OverlayService.kt"
+service = service_path.read_text()
+
+# Keep the assistant visually silent: no floating JARVIS pill or bottom overlay.
+attach_call = "        attachOverlayWindow()\n"
+if service.count(attach_call) == 1:
+    service = service.replace(attach_call, "        // No floating overlay: keep the user's screen clear.\n", 1)
+elif attach_call not in service and "No floating overlay: keep the user's screen clear." in service:
+    pass
+else:
+    raise SystemExit("OverlayService attachOverlayWindow call anchor mismatch")
+
+# Android requires an ongoing foreground-service notification while the microphone is active.
+notification_anchor = """            .setOngoing(true)
+            .build()"""
+notification_replacement = """            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .build()"""
+if service.count(notification_anchor) == 1:
+    service = service.replace(notification_anchor, notification_replacement, 1)
+elif notification_replacement not in service:
+    raise SystemExit("Foreground notification quiet-mode anchor mismatch")
+service_path.write_text(service)
+
+# No transient toast banners when the user toggles the voice session.
+activity_path = ROOT / "ui/MainActivity.kt"
+activity = activity_path.read_text()
+for toast in (
+    '            Toast.makeText(this, "Jarvis включён. Говори по-русски.", Toast.LENGTH_SHORT).show()\n',
+    '            Toast.makeText(this, "Jarvis выключен", Toast.LENGTH_SHORT).show()\n',
+):
+    activity = activity.replace(toast, "")
+activity_path.write_text(activity)
+
+# Select the best installed voice separately for Russian and English utterances.
+tts_path = ROOT / "voice/AndroidTTSEngine.kt"
+tts_code = r'''package com.openjarvis.voice
+
+import android.content.Context
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+class AndroidTTSEngine(private val context: Context) {
+    private var tts: TextToSpeech? = null
+    @Volatile private var isReady = false
+    private var speechRate = 0.96f
+    private var pitch = 0.98f
+    private val completionCallbacks = ConcurrentHashMap<String, () -> Unit>()
+
+    init {
+        tts = TextToSpeech(context) { status ->
+            val engine = tts
+            if (status == TextToSpeech.SUCCESS && engine != null) {
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                })
+                engine.setSpeechRate(speechRate)
+                engine.setPitch(pitch)
+                isReady = engine.setLanguage(Locale("ru", "RU")) >= TextToSpeech.LANG_AVAILABLE ||
+                    engine.setLanguage(Locale.US) >= TextToSpeech.LANG_AVAILABLE
+            }
+        }
+    }
+
+    private fun languageFor(text: String): Locale {
+        val cyrillic = text.count { it in '\u0400'..'\u052F' }
+        val latin = text.count { it in 'A'..'Z' || it in 'a'..'z' }
+        return if (cyrillic > latin) Locale("ru", "RU") else Locale.US
+    }
+
+    private fun selectBestVoice(text: String, engine: TextToSpeech) {
+        val locale = languageFor(text)
+        val matching = engine.voices.orEmpty()
+            .filter { it.locale.language == locale.language }
+            .sortedWith(compareBy<Voice> { it.isNetworkConnectionRequired }.thenByDescending { it.quality })
+        val selected = matching.firstOrNull()
+        if (selected != null) {
+            engine.voice = selected
+        } else {
+            val languageStatus = engine.setLanguage(locale)
+            if (languageStatus < TextToSpeech.LANG_AVAILABLE) {
+                val fallback = engine.voices.orEmpty()
+                    .sortedWith(compareBy<Voice> { it.isNetworkConnectionRequired }.thenByDescending { it.quality })
+                    .firstOrNull()
+                if (fallback != null) engine.voice = fallback
+            }
+        }
+    }
+
+    fun speak(text: String, onDone: (() -> Unit)? = null) {
+        val clean = text.replace(Regex("\\[\\{.*?\\}\\]"), "")
+            .replace(Regex("[\\[\\]{}\":]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        if (clean.isBlank()) { onDone?.invoke(); return }
+        val engine = tts
+        if (!isReady || engine == null) { onDone?.invoke(); return }
+        selectBestVoice(clean, engine)
+        val id = "jarvis_" + UUID.randomUUID().toString()
+        if (onDone != null) completionCallbacks[id] = onDone
+        val result = engine.speak(clean, TextToSpeech.QUEUE_FLUSH, null, id)
+        if (result == TextToSpeech.ERROR) completionCallbacks.remove(id)?.invoke()
+    }
+
+    fun speakQueued(text: String) {
+        val clean = text.replace(Regex("\\s+"), " ").trim()
+        val engine = tts
+        if (isReady && engine != null && clean.isNotBlank()) {
+            selectBestVoice(clean, engine)
+            engine.speak(clean, TextToSpeech.QUEUE_ADD, null, "jarvis_" + UUID.randomUUID().toString())
+        }
+    }
+
+    fun stop() { completionCallbacks.clear(); tts?.stop() }
+
+    fun setSpeechRate(rate: Float) {
+        speechRate = rate.coerceIn(0.85f, 1.12f)
+        tts?.setSpeechRate(speechRate)
+    }
+
+    fun setPitch(pitchValue: Float) {
+        pitch = pitchValue.coerceIn(0.90f, 1.08f)
+        tts?.setPitch(pitch)
+    }
+
+    fun getSpeechRate(): Float = speechRate
+    fun getPitch(): Float = pitch
+    fun isSpeaking(): Boolean = tts?.isSpeaking ?: false
+    fun release() { stop(); tts?.shutdown(); tts = null; isReady = false }
+}
+'''
+tts_path.write_text(tts_code)
+
+# Enable Russian/English speech recognition switching where the Android recognizer supports it.
+stt_path = ROOT / "voice/AndroidSTTEngine.kt"
+stt = stt_path.read_text()
+ru_block = '''            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")'''
+multi_block = '''            val deviceLanguage = Locale.getDefault().toLanguageTag().ifBlank { "ru-RU" }
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, deviceLanguage)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, deviceLanguage)
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
+                putExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("ru-RU", "en-US"))
+                putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", true)
+                putExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", arrayListOf("ru-RU", "en-US"))
+            }'''
+if stt.count(ru_block) == 1:
+    stt = stt.replace(ru_block, multi_block, 1)
+elif multi_block in stt:
+    pass
+elif 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())' in stt:
+    old = '            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())'
+    stt = stt.replace(old, multi_block, 1)
+else:
+    raise SystemExit("Speech recognizer language block mismatch")
+stt_path.write_text(stt)
+
+# Verify the advertised phone-control actions are wired to actual AccessibilityService methods.
+agent_path = ROOT / "agent/AgentCore.kt"
+agent = agent_path.read_text()
+required_actions = (
+    "Action.OPEN_APP", "Action.TAP", "Action.TAP_COORDS", "Action.LONG_PRESS",
+    "Action.TYPE", "Action.CLEAR_TYPE", "Action.SWIPE", "Action.SCROLL",
+    "Action.PRESS_BACK", "Action.PRESS_HOME", "Action.PRESS_RECENTS",
+    "Action.WAIT_FOR", "Action.SCREENSHOT", "Action.READ_SCREEN",
+    "Action.AI_PROMPT", "Action.EXTRACT_TEXT"
+)
+missing = [name for name in required_actions if name not in agent]
+if missing:
+    raise SystemExit("AgentCore is missing advertised action handlers: " + repr(missing))
+
+access_path = ROOT / "accessibility/JarvisAccessibilityService.kt"
+access = access_path.read_text()
+required_methods = (
+    "fun openAppByPackage(", "fun tapByText(", "suspend fun tapAt(",
+    "suspend fun longPressByText(", "suspend fun swipe(",
+    "fun typeText(", "fun pressBack()", "fun pressHome()", "fun pressRecents()",
+    "suspend fun captureScreenshotBase64("
+)
+missing = [name for name in required_methods if name not in access]
+if missing:
+    raise SystemExit("AccessibilityService is missing device-control methods: " + repr(missing))
+
+manifest = Path("source/app/src/main/AndroidManifest.xml").read_text()
+access_config = Path("source/app/src/main/res/xml/accessibility_service_config.xml").read_text()
+if ".accessibility.JarvisAccessibilityService" not in manifest:
+    raise SystemExit("Jarvis AccessibilityService is not registered in AndroidManifest")
+if 'android:canPerformGestures="true"' not in access_config or 'android:canRetrieveWindowContent="true"' not in access_config:
+    raise SystemExit("Accessibility configuration does not permit gestures and screen reading")
+
+dashboard = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt").read_text()
+if "Включить Jarvis" not in dashboard or "Выключить Jarvis" not in dashboard:
+    raise SystemExit("Single Jarvis start/stop button labels are missing")
+if "attachOverlayWindow()" in service:
+    raise SystemExit("Floating overlay is still attached to the screen")
+
+print("CLEAN_SCREEN_NO_FLOATING_OVERLAY")
+print("QUIET_REQUIRED_FOREGROUND_NOTIFICATION")
+print("RUSSIAN_ENGLISH_TTS_BEST_AVAILABLE_VOICE")
+print("RUSSIAN_ENGLISH_STT_LANGUAGE_DETECTION_WHEN_SUPPORTED")
+print("DEVICE_CONTROL_ACTIONS_AND_ACCESSIBILITY_GESTURES_VERIFIED")
+print("SINGLE_START_STOP_BUTTON_VERIFIED")
