@@ -3654,3 +3654,68 @@ print("JARVIS_RELISTENS_AFTER_TASK_AND_SPOKEN_REPLY")
 print("RUSSIAN_TTS_SELECTS_BEST_INSTALLED_OFFLINE_VOICE")
 print("START_STOP_BUTTON_AND_MICROPHONE_PERMISSION_CONNECTED")
 
+
+
+
+# The foreground OverlayService owns the single persistent microphone session.
+# MainActivity only toggles the service; it must not create a competing recognizer.
+p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+s = p.read_text()
+s = s.replace("import com.openjarvis.voice.VoiceManager\n", "")
+s = s.replace("    private lateinit var voiceManager: VoiceManager\n", "")
+s = s.replace("        voiceManager = VoiceManager(this)\n", "")
+s = s.replace("                val voiceState by voiceManager.state.collectAsState()\n", "")
+s = s.replace("                val assistantActive by voiceManager.assistantActive.collectAsState()\n", "")
+effect_pattern = re.compile(r'(?ms)^                LaunchedEffect\\(voiceState\\) \\{.*?^                \\}\\n\\n                LaunchedEffect\\(agentState\\) \\{.*?^                \\}\\n')
+s, effect_count = effect_pattern.subn("", s, count=1)
+if effect_count != 1:
+    raise SystemExit("MainActivity duplicate Activity-owned voice effects not found")
+agent_anchor = "                val agentState by agentCore.state.collectAsState()"
+if s.count(agent_anchor) != 1:
+    raise SystemExit("MainActivity agent state anchor mismatch")
+s = s.replace(agent_anchor, agent_anchor + '''
+                var assistantActive by remember { mutableStateOf(OverlayService.isRunning) }
+                LaunchedEffect(permissionRefresh) {
+                    assistantActive = OverlayService.isRunning
+                }''', 1)
+old_callback = '''onStartVoice = { toggleVoiceAssistant() },
+                        assistantActive = assistantActive,'''
+new_callback = '''onStartVoice = {
+                            startOverlayService()
+                            assistantActive = !assistantActive
+                        },
+                        assistantActive = assistantActive,'''
+if s.count(old_callback) != 1:
+    raise SystemExit("MainActivity service toggle callback anchor mismatch")
+s = s.replace(old_callback, new_callback, 1)
+old_begin = '''private fun beginVoiceAssistant() {
+    voiceManager.startAssistant()
+}
+
+private fun toggleVoiceAssistant() {
+    if (voiceManager.isAssistantActive()) {
+        voiceManager.stopAssistant()
+        Toast.makeText(this, "Jarvis выключен", Toast.LENGTH_SHORT).show()
+    } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        beginVoiceAssistant()
+        Toast.makeText(this, "Jarvis слушает", Toast.LENGTH_SHORT).show()
+    } else {
+        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+}'''
+new_begin = '''private fun beginVoiceListening() {
+    // Replaced by patch_owner_approval.py with the foreground service start.
+    requestVoicePermission()
+}'''
+if s.count(old_begin) != 1:
+    raise SystemExit("MainActivity voice method restoration anchor mismatch")
+s = s.replace(old_begin, new_begin, 1)
+s = s.replace("if (granted) beginVoiceAssistant()", "if (granted) beginVoiceListening()", 1)
+destroy_pattern = re.compile(r'(?ms)^override fun onDestroy\\(\\) \\{\\n.*?^\\}\\n')
+s, destroy_count = destroy_pattern.subn("", s, count=1)
+if destroy_count != 1:
+    raise SystemExit("MainActivity duplicate VoiceManager release block missing")
+p.write_text(s)
+print("SINGLE_FOREGROUND_SERVICE_OWNS_CONTINUOUS_MICROPHONE")
+print("DASHBOARD_TOGGLE_CONTROLS_JARVIS_SERVICE")
+
