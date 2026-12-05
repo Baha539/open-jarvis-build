@@ -273,6 +273,13 @@ if "private fun SettingsHeroCard()" not in s:
 settings_path.write_text(s)
 
 
+# Exact-anchor helper: fail loudly rather than silently applying a partial patch.
+def once(source, old, new, label):
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one exact anchor, found {count}")
+    return source.replace(old, new, 1)
+
 # Guided first-run phone permission wizard. Special permissions return through permissionRevision;
 # microphone uses a dedicated runtime launcher and never starts listening automatically.
 main_path = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
@@ -372,7 +379,7 @@ s = settings_path.read_text()
 for imp in ["import com.openjarvis.voice.VoiceManager", "import com.openjarvis.voice.STTMode", "import androidx.compose.ui.platform.LocalUriHandler"]:
     if "import " + imp.split("import ",1)[-1] not in s:
         s = s.replace("package com.openjarvis.ui.settings\n", "package com.openjarvis.ui.settings\n" + imp + "\n", 1)
-voice_state_anchor = """    var selectedProvider by remember { mutableStateOf("Groq") }"""
+voice_state_anchor = """    var selectedProvider by remember { mutableStateOf(initialProvider) }"""
 voice_state_new = """    val voiceContext = LocalContext.current
     val voiceSettingsManager = remember(voiceContext) { VoiceManager(voiceContext) }
     DisposableEffect(voiceSettingsManager) { onDispose { voiceSettingsManager.release() } }
@@ -387,14 +394,14 @@ s = s.replace("var speakResults by remember { mutableStateOf(true) }",
 s = s.replace("var speechRate by remember { mutableStateOf(1.05f) }",
               "var speechRate by remember(voiceSettingsManager) { mutableStateOf(voiceSettingsManager.getSpeechRate()) }", 1)
 s = s.replace('var sttMode by remember { mutableStateOf("Push to Talk") }',
-              'var sttMode by remember(voiceSettingsManager) { mutableStateOf(if (voiceSettingsManager.getSTTMode() == STTMode.AUTO_VAD) "Auto (VAD)" else "Push to Talk") }', 1)
+              'var sttMode by remember(voiceSettingsManager) { mutableStateOf(if (voiceSettingsManager.getSTTMode() == STTMode.AUTO_VAD) "Автоматически (VAD)" else "Нажми и говори") }', 1)
 s = s.replace("onToggle = { speakResults = !speakResults }",
               "onToggle = { val next = !speakResults; speakResults = next; voiceSettingsManager.setSpeakResultsEnabled(next) }", 1)
 old_stt = """                                .clickable { 
-                                    sttMode = if (sttMode == "Push to Talk") "Auto (VAD)" else "Push to Talk"
+                                    sttMode = if (sttMode == "Нажми и говори") "Автоматически (VAD)" else "Нажми и говори"
                                 }"""
 new_stt = """                                .clickable {
-                                    val nextMode = if (sttMode == "Push to Talk") "Auto (VAD)" else "Push to Talk"
+                                    val nextMode = if (sttMode == "Нажми и говори") "Автоматически (VAD)" else "Нажми и говори"
                                     sttMode = nextMode
                                     voiceSettingsManager.setSTTMode(
                                         if (nextMode == "Auto (VAD)") STTMode.AUTO_VAD else STTMode.PUSH_TO_TALK
@@ -447,7 +454,7 @@ const aboutNew = """private fun AboutRow(
 if(!s.includes('uriHandler.openUri("https://github.com/tokenarc/open-jarvis")')) s=once(s,aboutAnchor,aboutNew,"About GitHub link");
 const permissionsAnchor = """                Spacer(modifier = Modifier.height(32.dp))
                 
-                SectionLabel("ABOUT")"""
+                SectionLabel("О ПРИЛОЖЕНИИ")"""
 const permissionsNew = """                Spacer(modifier = Modifier.height(12.dp))
 
                 PermissionRow(
