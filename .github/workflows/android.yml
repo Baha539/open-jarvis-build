@@ -1402,6 +1402,8 @@ jobs:
               }
           }
           """)
+          print("SOCKETSERVER_TEST_PATCHES_APPLIED")
+          PY
       - name: Final dependency and SDK consistency audit
         working-directory: source
         shell: bash
@@ -1459,13 +1461,29 @@ jobs:
           print("DEPENDENCY_AUDIT: all declared lint-targeted dependencies normalized")
           print("SDK_AUDIT: compileSdk=37.1 targetSdk=37")
           PY
-      - name: Apply safe Android Lint quick fixes
+
+      - name: Inspect exact remaining Android Lint source contexts
         working-directory: source
         shell: bash
         run: |
           set -euo pipefail
-          gradle --no-daemon --max-workers=2 -Dlint.autofix.imports=true :app:lintFix
-          echo "SAFE_ANDROID_LINT_QUICK_FIXES_APPLIED"
+          for spec in \
+            "app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt:165:210" \
+            "app/src/main/java/com/openjarvis/agent/AgentCore.kt:435:470" \
+            "app/src/main/java/com/openjarvis/agent/AppAccessPolicy.kt:20:45" \
+            "app/src/main/java/com/openjarvis/AppUpdateManager.kt:98:115" \
+            "app/src/main/java/com/openjarvis/mcp/MCPManager.kt:95:112" \
+            "app/src/main/java/com/openjarvis/ui/MainActivity.kt:225:260" \
+            "app/src/main/java/com/openjarvis/ui/onboarding/OnboardingActivity.kt:415:440" \
+            "app/src/main/java/com/openjarvis/ui/OverlayService.kt:165:182" \
+            "app/src/main/java/com/openjarvis/agent/RiskyActionConfirmation.kt:75:88" \
+            "app/src/main/java/com/openjarvis/vision/ScreenshotCapture.kt:85:108" \
+            "app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt:90:110" \
+            "app/src/main/java/com/openjarvis/voice/VoiceManager.kt:55:92"; do
+            file="${spec%%:*}"; rest="${spec#*:}"; first="${rest%%:*}"; last="${rest##*:}"
+            echo "===== $file:$first-$last ====="
+            sed -n "${first},${last}p" "$file"
+          done
       - name: Run unit tests and Android lint
         working-directory: source
         shell: bash
