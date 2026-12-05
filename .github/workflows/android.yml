@@ -1553,7 +1553,7 @@ jobs:
               missing = [item for item in required if f"import {item}" not in source]
               if missing:
                   lines[1:1] = [f"import {item}" for item in missing]
-                  p.write_text("\\n".join(lines) + "\\n")
+                  p.write_text("\n".join(lines) + "\n")
               print(f"ANDROIDX_IMPORT_AUDIT {name}: added={len(missing)}")
 
           print("KTX_IMPORT_PATCH_VERIFIED")
