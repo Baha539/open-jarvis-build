@@ -104,7 +104,7 @@ dashboard_path.write_text(s)
 settings_path = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
 s = settings_path.read_text()
 if "import androidx.compose.ui.graphics.Brush" not in s:
-    s = s.replace("import androidx.compose.ui.graphics.Color\\n", "import androidx.compose.ui.graphics.Color\\nimport androidx.compose.ui.graphics.Brush\\n", 1)
+    s = s.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.Brush\n", 1)
 anchor = '                SectionLabel("AI PROVIDER")'
 intro_call = """                SettingsHeroCard()
                 
