@@ -1239,6 +1239,11 @@ jobs:
           print("FALLBACK_TRIGGERS=RATE_LIMIT_OR_TRANSIENT_NETWORK/SERVER_FAILURE")
           print("AUTHENTICATION_ERRORS=NEVER_BYPASSED")
           PY
+      - name: Apply cinematic Jarvis dashboard and settings UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/jarvis_cinematic_ui.py
       - name: Inspect generated AgentCore Kotlin source
         shell: bash
         run: |
