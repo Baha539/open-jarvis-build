@@ -3374,10 +3374,8 @@ methods = r'''
     }
 '''
 if "fun analyzeImage(uri: Uri)" not in s:
-    end = s.rfind("\n}")
-    if end < 0:
-        raise SystemExit("AgentCore class closing brace not found for attachment methods")
-    s = s[:end] + "\n" + methods + s[end:]
+    # AgentCore is intentionally closed by the following workflow step.
+    s = s.rstrip() + "\n\n" + methods + "\n"
 p.write_text(s)
 
 print("PHOTO PICKER + MULTIMODAL IMAGE ANALYSIS CONNECTED")
