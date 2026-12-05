@@ -1445,8 +1445,13 @@ if "For screenshot requests, capture the actual display and send the image to th
         "- For screenshot requests, capture the actual display and send the image to the configured vision-capable provider; do not substitute OCR text\n" + anchor, 1)
 shot_anchor = 'Action.SCREENSHOT -> "Screenshot capture requires Android screen-capture consent; use read_screen for accessible text"'
 if "import android.os.Build" not in s:
-    s = s.replace("package com.openjarvis.agent\\n",
-                  "package com.openjarvis.agent\\n\\nimport android.os.Build\\n", 1)
+    package_line = "package com.openjarvis.agent\n"
+    if s.count(package_line) != 1:
+        raise SystemExit("AgentCore package declaration anchor mismatch for Build import")
+    s = s.replace(package_line,
+                  package_line + "import android.os.Build\n", 1)
+if s.count("import android.os.Build") != 1:
+    raise SystemExit("AgentCore Build import was not added exactly once")
 shot_case = r'''Action.SCREENSHOT -> {
                         val service = JarvisAccessibilityService.instance
                             ?: throw IllegalStateException("Enable Jarvis Accessibility Service before taking a screenshot")
