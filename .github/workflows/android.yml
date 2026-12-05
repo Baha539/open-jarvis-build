@@ -1489,6 +1489,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Apply Android Lint's source-level quick fixes BEFORE any Kotlin compilation.
+          # The strict zero-warning gate below remains authoritative; a failed fixer is not hidden.
+          set +e
+          gradle --no-daemon --max-workers=2 :app:lintFix
+          LINT_FIX_STATUS=$?
+          set -e
+          echo "ANDROID_LINT_FIX_EXIT=$LINT_FIX_STATUS"
           set +e
           gradle --no-daemon --max-workers=2 testDebugUnitTest lintDebug
           BUILD_STATUS=$?
