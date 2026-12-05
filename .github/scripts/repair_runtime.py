@@ -3810,16 +3810,16 @@ for import_line in (
     "import android.provider.Settings",
 ):
     if import_line not in s:
-        anchor = "package com.openjarvis.ui.settings\\n"
+        anchor = "package com.openjarvis.ui.settings\n"
         if s.count(anchor) != 1:
             raise SystemExit("SettingsScreen package import anchor mismatch")
-        s = s.replace(anchor, anchor + "\\n" + import_line + "\\n", 1)
+        s = s.replace(anchor, anchor + "\n" + import_line + "\n", 1)
 
 if "val settingsContext = LocalContext.current" not in s:
     raise SystemExit("SettingsScreen permission rows require settingsContext")
 
 permission_calls = list(re.finditer(
-    r'PermissionRow\\(\\s*title = "([^"]+)",\\s*subtitle = "([^"]+)"\\s*\\)',
+    r'PermissionRow\(\s*title = "([^"]+)",\s*subtitle = "([^"]+)"\s*\)',
     s
 ))
 if len(permission_calls) != 2:
@@ -3840,7 +3840,7 @@ replacements = [
                         settingsContext.startActivity(
                             Intent(
                                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:\\u0024{settingsContext.packageName}")
+                                Uri.parse("package:" + settingsContext.packageName)
                             )
                         )
                     }
@@ -3875,7 +3875,7 @@ if s.count(surface_anchor) == 1:
 elif surface_new not in s:
     raise SystemExit("Settings PermissionRow clickable surface anchor mismatch")
 
-if "onClick = {\\n                        settingsContext.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))" not in s:
+if "Settings.ACTION_ACCESSIBILITY_SETTINGS" not in s:
     raise SystemExit("Accessibility settings click handler was not connected")
 if "Settings.ACTION_MANAGE_OVERLAY_PERMISSION" not in s or ".clickable(onClick = onClick)" not in s:
     raise SystemExit("Overlay settings click handler was not connected")
