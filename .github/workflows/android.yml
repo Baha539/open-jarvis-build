@@ -1047,6 +1047,12 @@ jobs:
           set -euo pipefail
           python3 .github/scripts/patch_owner_approval.py
 
+      - name: Apply clean-screen bilingual voice and device-control audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/patch_jarvis_experience.py
+
       - name: Verify truthful execution and add Russian interface
         shell: bash
         run: |
