@@ -256,7 +256,8 @@ imports = [
     "import androidx.compose.ui.text.font.FontWeight",
     "import androidx.compose.ui.unit.sp",
     "import androidx.compose.material3.Surface",
-    "import androidx.compose.material3.Divider"
+    "import androidx.compose.material3.Divider",
+    "import androidx.core.net.toUri"
 ]
 for imp in imports:
     if imp not in s:
@@ -347,6 +348,24 @@ if "ОТВЕЧАЙТЕ ВЛАДЕЛЬЦУ НА РУССКОМ ЯЗЫКЕ" not in
         raise SystemExit("AgentCore Russian response prompt anchor mismatch")
     s = s.replace(anchor, "ОТВЕЧАЙТЕ ВЛАДЕЛЬЦУ НА РУССКОМ ЯЗЫКЕ, если владелец явно не попросил другой язык. Голосовые ответы формулируйте естественным русским языком.\n\n" + anchor, 1)
 p.write_text(s)
+
+# Qwen is a secondary EC2 provider, never the primary model selected for planning.
+# Testing Qwen stores it in the dedicated fallback slot and leaves GPT/OpenAI settings intact.
+p = ROOT / "ui/settings/SettingsScreen.kt"
+settings = p.read_text()
+primary_save = """                onSave(provider, baseUrl, apiKey, model)
+                adapter.saveSettings(provider, baseUrl, apiKey, model)"""
+secondary_save = """                if (provider == "Qwen 3 (EC2)") {
+                    adapter.saveFallbackSettings(provider, baseUrl, apiKey, model)
+                } else {
+                    onSave(provider, baseUrl, apiKey, model)
+                    adapter.saveSettings(provider, baseUrl, apiKey, model)
+                }"""
+if primary_save in settings:
+    settings = once(settings, primary_save, secondary_save, "Qwen secondary provider persistence")
+elif secondary_save not in settings:
+    raise SystemExit("Qwen primary/secondary persistence anchor mismatch")
+p.write_text(settings)
 
 # Build-time guardrails: fail if any regression silently restores English TTS
 # or disconnects the monitor/local command router.
