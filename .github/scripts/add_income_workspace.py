@@ -738,7 +738,7 @@ if manifest.exists():
         close = manifest_text.find(">")
         if close < 0 or not manifest_text.startswith("<manifest"):
             raise SystemExit("AndroidManifest opening tag malformed")
-        manifest_text = manifest_text[:close + 1] + "\\n" + query_block + manifest_text[close + 1:]
+        manifest_text = manifest_text[:close + 1] + "\n" + query_block + manifest_text[close + 1:]
     else:
         query_start = manifest_text.find("<queries")
         query_open_end = manifest_text.find(">", query_start)
@@ -748,7 +748,7 @@ if manifest.exists():
         existing_block = manifest_text[query_start:query_close]
         missing = [pkg for pkg in required_packages if f'android:name="{pkg}"' not in existing_block]
         if missing:
-            additions = "".join(f'        <package android:name="{pkg}" />\\n' for pkg in missing)
+            additions = "".join(f'        <package android:name="{pkg}" />\n' for pkg in missing)
             manifest_text = manifest_text[:query_close] + additions + manifest_text[query_close:]
     manifest.write_text(manifest_text)
 
