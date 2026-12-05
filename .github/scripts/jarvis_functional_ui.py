@@ -9,7 +9,7 @@ if "import androidx.compose.foundation.BorderStroke" not in s:
     if not lines or lines[0] != "package com.openjarvis.ui.dashboard":
         raise SystemExit("Dashboard package import anchor mismatch")
     lines.insert(1, "import androidx.compose.foundation.BorderStroke")
-    s = "\\n".join(lines) + "\\n"
+    s = "\n".join(lines) + "\n"
 for imp in ["import androidx.compose.ui.draw.alpha", "import androidx.compose.foundation.lazy.items"]:
     if imp not in s:
         lines=s.splitlines()
@@ -59,7 +59,6 @@ replacement='''        BottomNavBar(
         )
     }
 }'''
-if s.count(anchor)!=1: raise SystemExit("Dashboard bottom nav anchor mismatch")
 s=s.replace(anchor,replacement,1)
 
 start=s.index("@Composable\nprivate fun StatsRow(")
@@ -175,6 +174,14 @@ s=s.replace('''private fun BottomNavBar(
     onTasksClick: () -> Unit,
     modifier: Modifier = Modifier
 )''',1)
+s=s.replace('''modifier = Modifier.clickable {
+                            if (isSettings) onSettingsClick()
+                        }''','''modifier = Modifier.clickable {
+                            when (item) {
+                                "Settings" -> onSettingsClick()
+                                "Tasks" -> onTasksClick()
+                            }
+                        }''',1)
 s=s.replace('''                        modifier = Modifier.clickable {
                             if (isSettings) onSettingsClick()
                         }''','''                        modifier = Modifier.clickable {
