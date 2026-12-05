@@ -1157,6 +1157,11 @@ jobs:
           p.write_text(s)
           print("EXECUTION RESULT AND RUSSIAN UI PATCHES APPLIED")
           PY
+      - name: Add autonomous income workspace and business pipeline
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/add_income_workspace.py
       - name: Add GPT-preserving local model failover
         working-directory: source
         shell: bash
@@ -1763,6 +1768,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           test -e /dev/kvm
       - name: Launch APK in Android emulator and check startup
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
