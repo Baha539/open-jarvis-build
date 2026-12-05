@@ -7,7 +7,8 @@ s = dashboard_path.read_text()
 call = "            HeroSection(isSystemActive = isSystemActive)"
 replacement = """            JarvisHeroSection(
                 isActive = isSystemActive,
-                onVoiceClick = onStartOverlay
+                onVoiceClick = onStartOverlay,
+                onConnectPhone = onOpenSettings
             )"""
 if s.count(call) == 1:
     s = s.replace(call, replacement, 1)
@@ -15,7 +16,7 @@ elif replacement not in s:
     raise SystemExit("Dashboard hero insertion anchor mismatch")
 
 hero = r'''@Composable
-private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit) {
+private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit, onConnectPhone: () -> Unit) {
     val pulse = rememberInfiniteTransition(label = "jarvis_core")
     val glow by pulse.animateFloat(
         initialValue = 0.45f,
@@ -96,15 +97,18 @@ private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit) {
                 drawRoundRect(Color(0xFF168DCE).copy(alpha = 0.72f), Offset(c.x - radius * 0.72f, c.y + headH * 0.20f), androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 0.82f), androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
                 drawCircle(Color(0xFF00DFFF).copy(alpha = glow), radius * 0.16f, Offset(c.x, c.y + headH * 0.58f))
             }
-            Column(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("Я НА СВЯЗИ", color = VoidColor.Cyan, fontSize = 10.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
-                Text("Чем займёмся?", color = VoidColor.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            }
         }
         Spacer(Modifier.height(4.dp))
+        OutlinedButton(
+            onClick = onConnectPhone,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, VoidColor.Cyan),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = VoidColor.Cyan)
+        ) {
+            Text("ПОДКЛЮЧИТЬ ТЕЛЕФОН", fontSize = 13.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
         Button(
             onClick = onVoiceClick,
             modifier = Modifier.fillMaxWidth().height(58.dp),
