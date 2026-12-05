@@ -1059,7 +1059,7 @@ method = '''    private fun requiresUserConfirmation(action: Action, taskCommand
             Action.RUN_COMMAND -> {
                 val command = (action.value ?: "").lowercase()
                 val destructive = Regex(
-                    """(^|[;&|]\s*)(rm\s+-rf|mkfs(\.|\s)|dd\s+if=|shutdown|reboot|poweroff|wipefs|fdisk|parted\s|chmod\s+-r\s+777)"""
+                    r"""(^|[;&|]\s*)(rm\s+-rf|mkfs(\.|\s)|dd\s+if=|shutdown|reboot|poweroff|wipefs|fdisk|parted\s|chmod\s+-r\s+777)"""
                 )
                 val externalCommit = Regex(
                     """\b(git\s+push|gh\s+pr\s+(create|merge|close)|gh\s+release\s+create|gh\s+repo\s+delete|gh\s+secret\s+(set|delete)|npm\s+publish|cargo\s+publish|aws\s+.*\b(delete|terminate|revoke)\b|kubectl\s+delete|terraform\s+destroy)\b"""
@@ -3091,7 +3091,7 @@ print("QWEN3_SECONDARY_PROVIDER_ENCRYPTED_AND_AUTOMATIC_FALLBACK_CONNECTED")
 p = Path("source/app/src/main/java/com/openjarvis/intelligence/TaskRouter.kt")
 s = p.read_text()
 if "import java.util.Locale" not in s:
-    marker = "import kotlinx.coroutines.withContext\\n"
+    marker = "import kotlinx.coroutines.withContext\n"
     if s.count(marker) != 1:
         raise SystemExit("TaskRouter Locale import anchor mismatch")
     s = s.replace(marker, marker + "import java.util.Locale\\n", 1)
