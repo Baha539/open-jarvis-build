@@ -1641,12 +1641,14 @@ jobs:
             exit 1
           fi
           tail -n 1 "$REPORT"
-          if ! grep -Fq "0 errors, 0 warnings" "$REPORT"; then
+          REPORT_TEXT="$(tr -d '\r' < "$REPORT")"
+          if [[ "$REPORT_TEXT" == "No issues found." ]] || grep -Fq "0 errors, 0 warnings" "$REPORT"; then
+            echo "ANDROID_LINT_ZERO_ERRORS_ZERO_WARNINGS"
+          else
             echo "ANDROID_LINT_NOT_CLEAN"
             grep -E "Warning:|Error:|[0-9]+ errors?, [0-9]+ warnings?" "$REPORT" || true
             exit 1
           fi
-          echo "ANDROID_LINT_ZERO_ERRORS_ZERO_WARNINGS"
       - name: Upload unit-test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
