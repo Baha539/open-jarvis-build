@@ -3093,10 +3093,10 @@ print("QWEN3_SECONDARY_PROVIDER_ENCRYPTED_AND_AUTOMATIC_FALLBACK_CONNECTED")
 p = Path("source/app/src/main/java/com/openjarvis/intelligence/TaskRouter.kt")
 s = p.read_text()
 if "import java.util.Locale" not in s:
-    package_line = "package com.openjarvis.intelligence\\n"
+    package_line = "package com.openjarvis.intelligence\n"
     if s.count(package_line) != 1:
         raise SystemExit("TaskRouter package declaration anchor mismatch")
-    s = s.replace(package_line, package_line + "\\nimport java.util.Locale\\n", 1)
+    s = s.replace(package_line, package_line + "\nimport java.util.Locale\n", 1)
 old = 'String.format("%.2f", topApp?.score ?: 0f)'
 new = 'String.format(Locale.ROOT, "%.2f", topApp?.score ?: 0f)'
 if old in s:
