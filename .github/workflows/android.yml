@@ -75,6 +75,13 @@ jobs:
 
           p = Path("app/build.gradle")
           s = p.read_text()
+          # RequiresApi is referenced by the Android Lint quick-fix in the accessibility service.
+          # Declare the annotation artifact directly instead of relying on transitive dependencies.
+          annotation_dependency = "    implementation 'androidx.annotation:annotation:1.9.1'\\n"
+          if "androidx.annotation:annotation:" not in s:
+              if s.count("dependencies {") != 1:
+                  raise SystemExit("app dependencies block anchor mismatch")
+              s = s.replace("dependencies {\\n", "dependencies {\\n" + annotation_dependency, 1)
           replacements = [
               ("id 'org.jetbrains.kotlin.plugin.serialization' version '1.9.20'", "id 'org.jetbrains.kotlin.plugin.serialization' version '2.5.0'\n    id 'org.jetbrains.kotlin.plugin.compose'"),
               ("    compileSdk 34", "    compileSdk {\n        version = release(37) {\n            minorApiLevel = 1\n        }\n    }"),
@@ -1420,6 +1427,7 @@ jobs:
               "androidx.activity:activity-compose": "1.13.0",
               "com.google.android.material:material": "1.14.0",
               "androidx.core:core-ktx": "1.19.1",
+              "androidx.annotation:annotation": "1.9.1",
               "androidx.appcompat:appcompat": "1.8.0",
               "androidx.activity:activity-ktx": "1.13.0",
               "androidx.constraintlayout:constraintlayout": "2.2.2",
