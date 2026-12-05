@@ -1249,6 +1249,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/jarvis_functional_ui.py
+      # Keep this final integration patch after every UI/runtime generator.
       - name: Apply Jarvis monitor, phone wizard, Russian voice and local command router
         shell: bash
         run: |
