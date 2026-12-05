@@ -3223,9 +3223,7 @@ package_line = "package com.openjarvis.agent\n"
 extra_imports = [
     "import android.graphics.Bitmap",
     "import android.graphics.BitmapFactory",
-    "import android.graphics.Canvas",
     "import android.graphics.Color",
-    "import android.graphics.Paint",
     "import android.graphics.pdf.PdfRenderer",
     "import android.net.Uri",
     "import android.os.ParcelFileDescriptor",
