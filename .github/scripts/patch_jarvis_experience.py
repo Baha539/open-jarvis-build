@@ -197,6 +197,26 @@ access = access_path.read_text()
 
 # Text labels are often child nodes of a clickable row/button. Walk upward to the
 # nearest clickable ancestor instead of requiring the text node itself to be clickable.
+# Reject empty UI targets so an empty phrase can never click the first visible control.
+tap_anchor = '''    fun tapByText(text: String): Boolean {
+        val root = rootInActiveWindow ?: return false'''
+tap_replacement = '''    fun tapByText(text: String): Boolean {
+        if (text.isBlank()) return false
+        val root = rootInActiveWindow ?: return false'''
+if access.count(tap_anchor) == 1:
+    access = access.replace(tap_anchor, tap_replacement, 1)
+elif tap_replacement not in access:
+    raise SystemExit("tapByText empty-target safety anchor mismatch")
+long_anchor = '''    suspend fun longPressByText(text: String): Boolean {
+        val root = rootInActiveWindow ?: return false'''
+long_replacement = '''    suspend fun longPressByText(text: String): Boolean {
+        if (text.isBlank()) return false
+        val root = rootInActiveWindow ?: return false'''
+if access.count(long_anchor) == 1:
+    access = access.replace(long_anchor, long_replacement, 1)
+elif long_replacement not in access:
+    raise SystemExit("longPressByText empty-target safety anchor mismatch")
+
 click_pattern = re.compile(r'(?ms)^    private fun clickMatchingNode\(node: AccessibilityNodeInfo, target: String\): Boolean \{.*?^    \}\n(?=\n    fun typeText)')
 click_replacement = '''    private fun clickMatchingNode(node: AccessibilityNodeInfo, target: String): Boolean {
         val nodeText = node.text?.toString()?.lowercase().orEmpty()
