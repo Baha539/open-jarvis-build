@@ -1145,53 +1145,47 @@ jobs:
           if "lastExecutionProviderName" not in s:
               s = s.replace(class_anchor, class_anchor + "\n    @Volatile private var lastExecutionProviderName: String = \"\"\n", 1)
 
-          old = """    suspend fun complete(
-              systemPrompt: String,
-              userMessage: String
-          ): Result<String> = getActiveProvider().complete(systemPrompt, userMessage)"""
-          new = """    suspend fun complete(
-              systemPrompt: String,
-              userMessage: String
-          ): Result<String> {
-              val primary = getActiveProvider()
-              lastExecutionProviderName = primary.name
-              val primaryResult = primary.complete(systemPrompt, userMessage)
-              if (primaryResult.isSuccess) return primaryResult
+          import re
+          # Upstream currently names this state Loaded (not ModelLoaded).
+          s = s.replace("ModelManager.ModelState.ModelLoaded", "ModelManager.ModelState.Loaded")
+          pattern = re.compile(
+              r"(?m)^(?P<indent>[ \\t]*)suspend fun complete\\(\\s*"
+              r"systemPrompt: String,\\s*userMessage: String\\s*"
+              r"\\): Result<String> = getActiveProvider\\(\\)\\.complete\\(systemPrompt, userMessage\\)$"
+          )
+          new_method = """{indent}suspend fun complete(
+          {indent}    systemPrompt: String,
+          {indent}    userMessage: String
+          {indent}): Result<String> {{
+          {indent}    val primary = getActiveProvider()
+          {indent}    lastExecutionProviderName = primary.name
+          {indent}    val primaryResult = primary.complete(systemPrompt, userMessage)
+          {indent}    if (primaryResult.isSuccess) return primaryResult
+          {indent}    val failure = primaryResult.exceptionOrNull() ?: return primaryResult
+          {indent}    val message = failure.message.orEmpty()
+          {indent}    val retryable = listOf("429", "500", "502", "503", "504", "timeout", "timed out", "network", "connection")
+          {indent}        .any {{ message.contains(it, ignoreCase = true) }}
+          {indent}    if (!retryable || primary is LlamaProvider || !isLocalModelLoaded()) return primaryResult
+          {indent}    return try {{
+          {indent}        val manager = getModelManager(context)
+          {indent}        val tier = manager.getDownloadedTier() ?: return primaryResult
+          {indent}        val fallback = LlamaProvider(manager.getModelPath(tier), tier.displayName)
+          {indent}        if (fallback.testConnection().isFailure) return primaryResult
+          {indent}        val fallbackResult = fallback.complete(systemPrompt, userMessage)
+          {indent}        if (fallbackResult.isSuccess) lastExecutionProviderName = fallback.name
+          {indent}        if (fallbackResult.isSuccess) fallbackResult else primaryResult
+          {indent}    }} catch (_: Exception) {{
+          {indent}        primaryResult
+          {indent}    }}
+          {indent}}}
 
-              val failure = primaryResult.exceptionOrNull() ?: return primaryResult
-              val message = failure.message.orEmpty()
-              val retryable = listOf(
-                  "429", "500", "502", "503", "504",
-                  "timeout", "timed out", "unable to resolve",
-                  "network", "connection"
-              ).any { message.contains(it, ignoreCase = true) }
-
-              // Keep the configured cloud provider (including GPT) as primary.
-              // Use a local model only when it is already downloaded AND loaded.
-              // Never silently switch providers for authentication or policy errors.
-              if (!retryable || primary is LlamaProvider || !isLocalModelLoaded()) {
-                  return primaryResult
-              }
-
-              return try {
-                  val manager = getModelManager(context)
-                  val tier = manager.getDownloadedTier() ?: return primaryResult
-                  val fallback = LlamaProvider(manager.getModelPath(tier), tier.displayName)
-                  val fallbackResult = fallback.complete(systemPrompt, userMessage)
-                  if (fallbackResult.isSuccess) {
-                      lastExecutionProviderName = fallback.name
-                  }
-                  fallbackResult
-              } catch (_: Exception) {
-                  primaryResult
-              }
-          }
-
-          fun getLastExecutionProviderName(): String =
-              lastExecutionProviderName.ifBlank { getProviderName() }"""
-          if s.count(old) != 1:
-              raise SystemExit(f"UniversalAdapter complete anchor mismatch: {s.count(old)}")
-          s = s.replace(old, new, 1)
+          {indent}fun getLastExecutionProviderName(): String =
+          {indent}    lastExecutionProviderName.ifBlank {{ getProviderName() }}"""
+          def method_replacement(match):
+              return new_method.format(indent=match.group("indent"))
+          s, count = pattern.subn(method_replacement, s, count=1)
+          if count != 1:
+              raise SystemExit(f"UniversalAdapter complete method regex mismatch: {count}")
           p.write_text(s)
 
           p = Path("app/src/main/java/com/openjarvis/agent/AgentCore.kt")
