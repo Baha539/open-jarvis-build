@@ -72,7 +72,14 @@ python3 - <<'PY'
 import re, subprocess, time
 import xml.etree.ElementTree as ET
 
-targets = {"Start Jarvis / Termux bridge", "Запустить мост Jarvis / Termux", "Включить / выключить Jarvis"}
+# The current dashboard uses the voice-mode action wired to onStartOverlay.
+targets = {
+    "🎙  ОТКРЫТЬ ГОЛОСОВОЙ РЕЖИМ",
+    "ОТКРЫТЬ ГОЛОСОВОЙ РЕЖИМ",
+    "Start Jarvis / Termux bridge",
+    "Запустить мост Jarvis / Termux",
+    "Включить / выключить Jarvis",
+}
 bounds = None
 last_labels = []
 for attempt in range(1, 21):
