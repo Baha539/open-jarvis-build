@@ -257,12 +257,28 @@ test -s "$RELEASE_APK" || { echo "SIGNED_RELEASE_APK_MISSING" >&2; exit 1; }
 echo "=== SIGNED RELEASE APK METADATA ==="
 "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RELEASE_APK" | head -n 8
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RELEASE_APK"
+PREVIOUS_RELEASE_APK="$GITHUB_WORKSPACE/previous-release.apk"
+test -s "$PREVIOUS_RELEASE_APK" || { echo "PREVIOUS_SIGNED_RELEASE_APK_MISSING" >&2; exit 1; }
 adb uninstall com.openjarvis || true
-echo "=== INSTALL EXACT SIGNED RELEASE APK ON API 36 ==="
-if ! adb install "$RELEASE_APK"; then
-  echo "SIGNED_RELEASE_INSTALL_FAILED_ON_API_36" >&2
+echo "=== INSTALL PREVIOUS SIGNED RELEASE APK ON API 36 ==="
+if ! adb install "$PREVIOUS_RELEASE_APK"; then
+  echo "PREVIOUS_SIGNED_RELEASE_INSTALL_FAILED_ON_API_36" >&2
   exit 1
 fi
+printf '%s' 'jarvis-release-upgrade-data-preserved' > "$GITHUB_WORKSPACE/release-upgrade-check.txt"
+adb push "$GITHUB_WORKSPACE/release-upgrade-check.txt" /data/local/tmp/jarvis-release-upgrade-check.txt
+adb shell run-as com.openjarvis cp /data/local/tmp/jarvis-release-upgrade-check.txt files/release-upgrade-check.txt
+echo "=== UPDATE PREVIOUS RELEASE TO EXACT NEW SIGNED RELEASE APK ==="
+if ! adb install -r "$RELEASE_APK"; then
+  echo "SIGNED_RELEASE_IN_PLACE_UPDATE_FAILED_ON_API_36" >&2
+  exit 1
+fi
+RELEASE_DATA="$(adb shell run-as com.openjarvis cat files/release-upgrade-check.txt | tr -d '\r')"
+if [ "$RELEASE_DATA" != "jarvis-release-upgrade-data-preserved" ]; then
+  echo "SIGNED_RELEASE_UPDATE_DID_NOT_PRESERVE_APP_DATA" >&2
+  exit 1
+fi
+echo "SIGNED_RELEASE_IN_PLACE_UPGRADE_AND_DATA_PRESERVATION_PASSED"
 adb shell am start -n com.openjarvis/.ui.MainActivity
 sleep 5
 RELEASE_PID="$(adb shell pidof com.openjarvis | tr -d '\\r')"
