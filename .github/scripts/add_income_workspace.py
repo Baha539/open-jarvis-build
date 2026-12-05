@@ -156,6 +156,11 @@ guidance = """AUTONOMOUS INCOME WORKFLOW:
           - Before accepting binding terms, promising delivery/pricing, sending a message that commits the owner, publishing offers, or making any payment/transfer, show the exact action and obtain owner confirmation. Routine research, calculations, drafts and bookkeeping may proceed autonomously.
           - Never mark a payment received without a verifiable provider receipt or transaction reference. Do not ask for or store card PINs, passwords, seed phrases, or one-time codes.
           - If no payment provider or customer channel is configured, continue opportunity research and lead preparation, and state precisely which connection is missing. Never claim that the app can receive money until a real provider integration is configured and tested.
+          - MARKET RESEARCH: When asked to inspect markets, gather current public data from available sources, compare assets and sectors, summarize catalysts, liquidity, volume, volatility, fees, slippage and downside scenarios, and timestamp every quote. Clearly distinguish live data from delayed or unavailable data.
+          - MEMECOIN ANALYSIS: For each candidate, inspect contract address and network, liquidity depth and lock/burn evidence where available, holder concentration, deployer history, mint/freeze authorities, trading volume quality, buy/sell tax, honeypot indicators and rug-pull signals. Never present an unverified token as safe; explain uncertainty and reject obvious scam indicators.
+          - TRADING WORKFLOW: Build a written trade plan with thesis, entry range, invalidation/stop, target, position size, maximum loss, fees and slippage before any live order. Maintain a separate paper-trading journal and calculate realized/unrealized P&L only from sourced prices and actual fills. Never fabricate fills or balances.
+          - LIVE TRADING: Do not place a live trade, sign a transaction, move funds, or change wallet permissions unless the owner has explicitly enabled a bounded trading policy and the exact wallet/network, maximum position, maximum daily loss, allowed assets and emergency stop are configured. If those controls or a secure wallet connector are absent, perform research and paper trading only. Never request or store seed phrases or private keys in chat.
+          - BUSINESS EXECUTION: Work through research, lead qualification, truthful message drafting, order tracking, delivery checklists and profit bookkeeping. Use only installed/authorized apps and channels; report any missing capability instead of pretending an external action happened.
 
           """
 if "AUTONOMOUS INCOME WORKFLOW:" not in s:
@@ -163,6 +168,128 @@ if "AUTONOMOUS INCOME WORKFLOW:" not in s:
         raise SystemExit(f"AgentCore income prompt anchor mismatch: {s.count(marker)}")
     s = s.replace(marker, guidance + marker, 1)
     p.write_text(s)
+
+
+# Add a separate market-research and paper-trading journal. This deliberately
+# does not sign transactions or move funds; live execution needs a real wallet connector.
+market_file = Path("source/app/src/main/java/com/openjarvis/income/MarketResearch.kt")
+market_file.write_text("""package com.openjarvis.income
+
+import android.content.Context
+import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+data class MarketSnapshot(
+    val symbol: String,
+    val network: String,
+    val priceUsd: Double,
+    val change24hPct: Double,
+    val volume24hUsd: Double,
+    val liquidityUsd: Double,
+    val marketCapUsd: Double,
+    val observedAtEpochMs: Long,
+    val source: String
+)
+
+data class MemecoinRiskReview(
+    val contractAddress: String,
+    val network: String,
+    val holderConcentrationPct: Double?,
+    val liquidityLocked: Boolean?,
+    val mintAuthorityDisabled: Boolean?,
+    val freezeAuthorityDisabled: Boolean?,
+    val honeypotRisk: String,
+    val notes: String
+)
+
+data class PaperTrade(
+    val id: String = UUID.randomUUID().toString(),
+    val symbol: String,
+    val network: String,
+    val side: String,
+    val entryPrice: Double,
+    val exitPrice: Double? = null,
+    val quantity: Double,
+    val feesUsd: Double = 0.0,
+    val status: String = "open",
+    val source: String,
+    val openedAtEpochMs: Long,
+    val closedAtEpochMs: Long? = null
+)
+
+data class TradePlan(
+    val symbol: String,
+    val network: String,
+    val thesis: String,
+    val entryPrice: Double,
+    val stopPrice: Double,
+    val targetPrice: Double,
+    val positionUsd: Double,
+    val maxLossUsd: Double,
+    val feesAndSlippageUsd: Double,
+    val invalidation: String
+)
+
+/** Stores sourced market observations and simulated trades only. No private keys or live orders. */
+class MarketResearchWorkspace(context: Context) {
+    private val prefs = context.getSharedPreferences("jarvis_market_research", Context.MODE_PRIVATE)
+
+    @Synchronized private fun read(key: String): JSONArray =
+        try { JSONArray(prefs.getString(key, "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+
+    @Synchronized private fun append(key: String, value: JSONObject) {
+        val rows = read(key)
+        rows.put(value)
+        prefs.edit().putString(key, rows.toString()).apply()
+    }
+
+    fun saveSnapshot(item: MarketSnapshot) = append("snapshots", JSONObject().apply {
+        put("symbol", item.symbol); put("network", item.network); put("priceUsd", item.priceUsd)
+        put("change24hPct", item.change24hPct); put("volume24hUsd", item.volume24hUsd)
+        put("liquidityUsd", item.liquidityUsd); put("marketCapUsd", item.marketCapUsd)
+        put("observedAtEpochMs", item.observedAtEpochMs); put("source", item.source)
+    })
+
+    fun saveRiskReview(item: MemecoinRiskReview) = append("risk_reviews", JSONObject().apply {
+        put("contractAddress", item.contractAddress); put("network", item.network)
+        put("holderConcentrationPct", item.holderConcentrationPct)
+        put("liquidityLocked", item.liquidityLocked)
+        put("mintAuthorityDisabled", item.mintAuthorityDisabled)
+        put("freezeAuthorityDisabled", item.freezeAuthorityDisabled)
+        put("honeypotRisk", item.honeypotRisk); put("notes", item.notes)
+    })
+
+    fun savePaperTrade(item: PaperTrade) = append("paper_trades", JSONObject().apply {
+        put("id", item.id); put("symbol", item.symbol); put("network", item.network)
+        put("side", item.side); put("entryPrice", item.entryPrice)
+        if (item.exitPrice != null) put("exitPrice", item.exitPrice)
+        put("quantity", item.quantity); put("feesUsd", item.feesUsd)
+        put("status", item.status); put("source", item.source)
+        put("openedAtEpochMs", item.openedAtEpochMs)
+        if (item.closedAtEpochMs != null) put("closedAtEpochMs", item.closedAtEpochMs)
+    })
+
+    fun snapshots(): List<JSONObject> = rows("snapshots")
+    fun riskReviews(): List<JSONObject> = rows("risk_reviews")
+    fun paperTrades(): List<JSONObject> = rows("paper_trades")
+
+    private fun rows(key: String): List<JSONObject> {
+        val array = read(key)
+        return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    }
+
+    fun paperRealizedPnlUsd(): Double = paperTrades()
+        .filter { it.optString("status") == "closed" && it.has("exitPrice") }
+        .sumOf { row ->
+            val direction = if (row.optString("side") == "short") -1.0 else 1.0
+            direction * (row.optDouble("exitPrice") - row.optDouble("entryPrice")) *
+                row.optDouble("quantity") - row.optDouble("feesUsd")
+        }
+}
+""")
+print("MARKET_RESEARCH_AND_PAPER_TRADING=ADDED")
 
 print("INCOME_WORKSPACE=ADDED")
 print("MODULES=AutonomousIncomeAgent,ClientManager,OrderManager,PaymentManager,ProfitTracker")
