@@ -237,7 +237,7 @@ if ".clickable(onClick = onClick)" not in s:
         raise SystemExit("PermissionRow clickable modifier anchor mismatch")
     s = s.replace(surface_anchor, surface_new, 1)
 for imp in [
-'import android.content.ComponentName','import android.content.Intent','import android.provider.Settings',
+'import android.content.Intent','import android.provider.Settings',
 'import androidx.compose.ui.platform.LocalContext','import kotlinx.coroutines.launch',
 ]:
     if imp not in s: s=s.replace("package com.openjarvis.ui.settings\n","package com.openjarvis.ui.settings\n\n"+imp+"\n",1)
