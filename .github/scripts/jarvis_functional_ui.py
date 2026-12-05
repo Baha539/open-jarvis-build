@@ -210,48 +210,39 @@ print("TASK_METRICS_HISTORY_AND_NAVIGATION_PATCHED")
 
 # SETTINGS: real connection test + Android permission settings actions/status.
 p=root/"ui/settings/SettingsScreen.kt"; s=p.read_text()
-# Keep the permission row source-compatible while Android permission actions are wired.
+# repair_runtime.py already wires both permission rows and their callbacks.
+# Accept its callback signature; do not reapply the obsolete two-argument patch.
 permission_sig = """private fun PermissionRow(
     title: String,
-    subtitle: String
-) {"""
-permission_new = """private fun PermissionRow(
-    title: String,
     subtitle: String,
-    isGranted: Boolean = false,
-    onClick: () -> Unit = {}
-) {"""
-if s.count(permission_sig) != 1:
-    raise SystemExit("PermissionRow signature anchor mismatch")
-s = s.replace(permission_sig, permission_new, 1)
-s = s.replace("    val isGranted by remember { mutableStateOf(false) }\\n", "", 1)
-surface_anchor = """        modifier = Modifier
+    onClick: () -> Unit
+)"""
+legacy_permission_sig = """private fun PermissionRow(
+    title: String,
+    subtitle: String
+)"""
+if permission_sig not in s:
+    if s.count(legacy_permission_sig) != 1:
+        raise SystemExit("PermissionRow signature is neither the verified legacy nor callback form")
+    s = s.replace(legacy_permission_sig, permission_sig, 1)
+if ".clickable(onClick = onClick)" not in s:
+    surface_anchor = """        modifier = Modifier
             .fillMaxWidth()
             .height(64.dp),"""
-surface_new = """        modifier = Modifier
+    surface_new = """        modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
             .clickable(onClick = onClick),"""
-if s.count(surface_anchor) != 1:
-    raise SystemExit("PermissionRow Surface modifier anchor mismatch")
-s = s.replace(surface_anchor, surface_new, 1)
+    if s.count(surface_anchor) != 1:
+        raise SystemExit("PermissionRow clickable modifier anchor mismatch")
+    s = s.replace(surface_anchor, surface_new, 1)
 for imp in [
 'import android.content.ComponentName','import android.content.Intent','import android.provider.Settings',
 'import androidx.compose.ui.platform.LocalContext','import kotlinx.coroutines.launch',
-'import com.openjarvis.accessibility.JarvisAccessibilityService','import com.openjarvis.voice.VoiceManager','import com.openjarvis.voice.STTMode']:
+]:
     if imp not in s: s=s.replace("package com.openjarvis.ui.settings\n","package com.openjarvis.ui.settings\n\n"+imp+"\n",1)
-s=s.replace('''    var sttMode by remember { mutableStateOf(if (voiceManager.getSTTMode() == STTMode.AUTO_VAD) "Auto (VAD)" else "Push to Talk") }
-    
-    LaunchedEffect(selectedProvider)''','''    var sttMode by remember { mutableStateOf("Push to Talk") }
-    val context = LocalContext.current
-    val voiceManager = remember(context) { VoiceManager(context) }
-    DisposableEffect(voiceManager) { onDispose { voiceManager.release() } }
-    val accessibilityComponent = ComponentName(context, JarvisAccessibilityService::class.java)
-    val enabledServices = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-    val accessibilityGranted = enabledServices.split(':').any { it.equals(accessibilityComponent.flattenToString(), ignoreCase = true) }
-    val overlayGranted = Settings.canDrawOverlays(context)
-    
-    LaunchedEffect(selectedProvider)''',1)
+# Permission status and Android-return refresh are handled by repair_runtime.py/MainActivity.
+# Keep the original voice-mode state until its real VoiceManager API is wired and tested.
 s=s.replace('''                TestConnectionButton(
                     apiKey = apiKey,
                     baseUrl = baseUrl,
@@ -335,29 +326,8 @@ private fun TestConnectionButton(
 
 '''
 s=s[:start]+btn+s[end:]
-start=s.index("@Composable\nprivate fun PermissionRow("); end=s.index("\n@Composable\nprivate fun AboutSection",start)
-perm='''@Composable
-private fun PermissionRow(title: String, subtitle: String, isGranted: Boolean, onClick: () -> Unit) {
-    val statusColor = if (isGranted) VoidColor.Green else VoidColor.Amber
-    Surface(
-        modifier = Modifier.fillMaxWidth().height(68.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp), color = VoidColor.Void900,
-        border = BorderStroke(1.dp, VoidColor.BorderSubtle)
-    ) {
-        Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(statusColor.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Check, contentDescription = null, tint = statusColor, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, color = VoidColor.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Text(subtitle, color = statusColor, fontSize = 10.sp)
-            }
-            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "Открыть настройки", tint = statusColor)
-        }
-    }
-}
-'''
-s=s[:start]+perm+s[end:]
+# PermissionRow and its click actions are already installed by repair_runtime.py.
+if "Settings.ACTION_ACCESSIBILITY_SETTINGS" not in s or "Settings.ACTION_MANAGE_OVERLAY_PERMISSION" not in s:
+    raise SystemExit("Verified Android permission destinations are missing")
 p.write_text(s)
 print("REAL_CONNECTION_TEST_AND_PERMISSION_ACTIONS_PATCHED")
