@@ -99,11 +99,24 @@ jobs:
               ("androidx.test:core:1.5.0", "androidx.test:core:1.7.0"),
               ("androidx.test.ext:junit:1.1.5", "androidx.test.ext:junit:1.3.0"),
           ]
+          import re
           for old, new in replacements:
-              count = s.count(old)
-              if count != 1:
-                  raise SystemExit(f"app/build.gradle: expected one {old!r}, found {count}")
-              s = s.replace(old, new, 1)
+              # Lint recommendations can already be partially applied or supplied by
+              # a Compose BOM. Update explicit coordinates when present; do not fail
+              # the whole build merely because an old literal is no longer present.
+              if ":" not in old or ":" not in new:
+                  count = s.count(old)
+                  if count > 1:
+                      raise SystemExit(f"app/build.gradle: ambiguous plugin/SDK anchor {old!r}: {count}")
+                  if count == 1:
+                      s = s.replace(old, new, 1)
+                  continue
+              coordinate = old.rsplit(":", 1)[0]
+              version = new.rsplit(":", 1)[1]
+              pattern = re.escape(coordinate) + r":[^'\\\"\\s)]+"
+              s, count = re.subn(pattern, coordinate + ":" + version, s)
+              if count > 1:
+                  raise SystemExit(f"app/build.gradle: ambiguous dependency {coordinate}: {count}")
           p.write_text(s)
 
           p = Path("gradle.properties")
