@@ -3798,3 +3798,87 @@ p.write_text(s)
 print("EC2_LOOPBACK_HTTP_ENABLED")
 print("EC2_TEST_USES_CURRENT_SETTINGS_AND_NORMALIZED_V1_ENDPOINT")
 print("EC2_HTTP_FAILURE_BODY_EXPOSED_WITHOUT_SECRETS")
+
+
+# Make the two visible Android special-permission rows actually clickable.
+# The old UI drew arrows but supplied no click callbacks.
+p = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+s = p.read_text()
+for import_line in (
+    "import android.content.Intent",
+    "import android.net.Uri",
+    "import android.provider.Settings",
+):
+    if import_line not in s:
+        anchor = "package com.openjarvis.ui.settings\\n"
+        if s.count(anchor) != 1:
+            raise SystemExit("SettingsScreen package import anchor mismatch")
+        s = s.replace(anchor, anchor + "\\n" + import_line + "\\n", 1)
+
+if "val settingsContext = LocalContext.current" not in s:
+    raise SystemExit("SettingsScreen permission rows require settingsContext")
+
+permission_calls = list(re.finditer(
+    r'PermissionRow\\(\\s*title = "([^"]+)",\\s*subtitle = "([^"]+)"\\s*\\)',
+    s
+))
+if len(permission_calls) != 2:
+    raise SystemExit(f"Expected exactly two Settings permission rows, found {len(permission_calls)}")
+
+replacements = [
+    '''PermissionRow(
+                    title = "Спец. возможности",
+                    subtitle = "Обязательно — нажмите, чтобы включить",
+                    onClick = {
+                        settingsContext.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                )''',
+    '''PermissionRow(
+                    title = "Поверх других окон",
+                    subtitle = "Обязательно — нажмите, чтобы включить",
+                    onClick = {
+                        settingsContext.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:\\u0024{settingsContext.packageName}")
+                            )
+                        )
+                    }
+                )'''
+]
+for match, replacement in reversed(list(zip(permission_calls, replacements))):
+    s = s[:match.start()] + replacement + s[match.end():]
+
+signature = '''private fun PermissionRow(
+    title: String,
+    subtitle: String
+)'''
+signature_new = '''private fun PermissionRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+)'''
+if signature in s:
+    s = s.replace(signature, signature_new, 1)
+elif signature_new not in s:
+    raise SystemExit("Settings PermissionRow callback signature mismatch")
+
+surface_anchor = '''modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp),'''
+surface_new = '''modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .clickable(onClick = onClick),'''
+if s.count(surface_anchor) == 1:
+    s = s.replace(surface_anchor, surface_new, 1)
+elif surface_new not in s:
+    raise SystemExit("Settings PermissionRow clickable surface anchor mismatch")
+
+if "onClick = {\\n                        settingsContext.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))" not in s:
+    raise SystemExit("Accessibility settings click handler was not connected")
+if "Settings.ACTION_MANAGE_OVERLAY_PERMISSION" not in s or ".clickable(onClick = onClick)" not in s:
+    raise SystemExit("Overlay settings click handler was not connected")
+p.write_text(s)
+print("SETTINGS_ACCESSIBILITY_PERMISSION_ROW_CLICKABLE")
+print("SETTINGS_OVERLAY_PERMISSION_ROW_OPENS_APP_SPECIFIC_ANDROID_SETTINGS")
