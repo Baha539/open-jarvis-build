@@ -3204,8 +3204,6 @@ p.write_text(s)
 
 p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
 s = p.read_text()
-if "import android.net.Uri" not in s:
-    s = s.replace("import android.content.Intent\n", "import android.content.Intent\nimport android.net.Uri\n", 1)
 old_args = """        indent + "onStartVoice = { requestVoicePermission() },\\n" +
         indent + "agentState = agentState,\\n" +"""
 new_args = """        indent + "onStartVoice = { requestVoicePermission() },\\n" +
