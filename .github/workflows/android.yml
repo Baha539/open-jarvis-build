@@ -1581,17 +1581,17 @@ jobs:
           p = Path("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
           source = p.read_text()
           source = re.sub(
-              r"(?m)^\\s*import androidx\\.annotation\\.RequiresApi\\s*\\n",
+              r"(?m)^\s*import androidx\.annotation\.RequiresApi\s*\n",
               "",
               source,
           )
           source = re.sub(
-              r"(?m)^\\s*import androidx\\.core\\.graphics\\.scale\\s*\\n",
+              r"(?m)^\s*import androidx\.core\.graphics\.scale\s*\n",
               "",
               source,
           )
           source, count = re.subn(
-              r"@(?:androidx\\.annotation\\.)?RequiresApi\\s*\\(\\s*30\\s*\\)",
+              r"@(?:androidx\.annotation\.)?RequiresApi\s*\(\s*30\s*\)",
               "@android.annotation.TargetApi(30)",
               source,
           )
