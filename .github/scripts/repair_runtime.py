@@ -1034,7 +1034,7 @@ if s.count(anchor) != 1:
     raise SystemExit("AgentCore confirmation preflight anchor mismatch")
 s = s.replace(anchor, preflight + anchor, 1)
 
-method = '''    private fun requiresUserConfirmation(action: Action, taskCommand: String): Boolean {
+method = r'''    private fun requiresUserConfirmation(action: Action, taskCommand: String): Boolean {
         // Keep research and preparation autonomous. Gate only irreversible external steps.
         val payload = listOfNotNull(action.text, action.value, action.prompt, action.message)
             .joinToString(" ").lowercase()
@@ -1085,6 +1085,8 @@ method = '''    private fun requiresUserConfirmation(action: Action, taskCommand
     }
 
     fun confirmPendingTask(confirmed: Boolean) {'''
+
+method = method.replace('r\"\"\"', '\"\"\"')
 
 method_pattern = re.compile(r'(?ms)^    private fun requiresUserConfirmation\(action: Action\): Boolean \{.*?^    \}\n\n    fun confirmPendingTask\(confirmed: Boolean\) \{')
 if method_pattern.search(s):
@@ -3094,7 +3096,7 @@ if "import java.util.Locale" not in s:
     marker = "import kotlinx.coroutines.withContext\n"
     if s.count(marker) != 1:
         raise SystemExit("TaskRouter Locale import anchor mismatch")
-    s = s.replace(marker, marker + "import java.util.Locale\\n", 1)
+    s = s.replace(marker, marker + "import java.util.Locale\n", 1)
 old = 'String.format("%.2f", topApp?.score ?: 0f)'
 new = 'String.format(Locale.ROOT, "%.2f", topApp?.score ?: 0f)'
 if s.count(old) != 1:
