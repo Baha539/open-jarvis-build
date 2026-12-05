@@ -8,7 +8,7 @@ on:
   push:
     branches: [main, jarvis-autonomy-task-recovery, jarvis-android16-release-install-fix, jarvis-monitor-russian-autonomy-fix]
   pull_request:
-    branches: [main]
+    branches: [main, jarvis-autonomy-task-recovery]
   workflow_dispatch:
 
 permissions:
