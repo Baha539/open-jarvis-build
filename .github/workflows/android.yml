@@ -1000,25 +1000,16 @@ jobs:
               raise SystemExit(f"jarvis.sh port discovery replacement mismatch: {count}")
           p.write_text(s)
 
-          # Fix MediaProjection virtual-display density/flags argument types.
+          # Fix the virtual-display flags argument; PixelFormat.RGBA_8888 belongs to ImageReader only.
           p = Path("source/app/src/main/java/com/openjarvis/vision/ScreenshotCapture.kt")
           s = p.read_text()
           if "import android.hardware.display.DisplayManager" not in s:
               s = s.replace("import android.app.Activity\n", "import android.app.Activity\nimport android.hardware.display.DisplayManager\n", 1)
-          old_state = "    private var isCapturing = false"
-          new_state = "    private var isCapturing = false\n    private var captureDensityDpi: Int = 0"
-          if s.count(old_state) != 1:
-              raise SystemExit("ScreenshotCapture state anchor mismatch")
-          s = s.replace(old_state, new_state, 1)
-          old_density = "        val density = metrics.densityDpi"
-          new_density = "        val density = metrics.densityDpi\n        captureDensityDpi = density"
-          if s.count(old_density) != 1:
-              raise SystemExit("ScreenshotCapture density anchor mismatch")
-          s = s.replace(old_density, new_density, 1)
-          if s.count("surface.allocation") != 2:
-              raise SystemExit(f"ScreenshotCapture expected two surface.allocation arguments, found {s.count('surface.allocation')}")
-          s = s.replace("surface.allocation", "captureDensityDpi", 1)
-          s = s.replace("surface.allocation", "DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR", 1)
+          old_args = "context.resources.displayMetrics.densityDpi,\n                PixelFormat.RGBA_8888,\n                surface,"
+          new_args = "context.resources.displayMetrics.densityDpi,\n                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,\n                surface,"
+          if s.count(old_args) != 1:
+              raise SystemExit(f"ScreenshotCapture virtual-display argument anchor mismatch: {s.count(old_args)}")
+          s = s.replace(old_args, new_args, 1)
           p.write_text(s)
 
           print("JARVIS TASK RECOVERY PATCHES APPLIED")
