@@ -510,6 +510,30 @@ class WalletSelection(context: Context) {
 }
 """)
 
+
+# Declare package visibility for installed wallet-app discovery on Android 11+.
+manifest = Path("source/app/src/main/AndroidManifest.xml")
+if manifest.exists():
+    manifest_text = manifest.read_text()
+    query_block = """    <queries>
+        <package android:name="app.phantom" />
+        <package android:name="com.solflare.mobile" />
+        <package android:name="com.wallet.crypto.trustapp" />
+        <package android:name="exodusmovement.exodus" />
+    </queries>
+"""
+    if "<queries>" not in manifest_text:
+        manifest_text = manifest_text.replace("<manifest", "<manifest", 1)
+        close = manifest_text.find(">")
+        if close < 0:
+            raise SystemExit("AndroidManifest opening tag malformed")
+        manifest_text = manifest_text[:close + 1] + "\\n" + query_block + manifest_text[close + 1:]
+        manifest.write_text(manifest_text)
+    elif "app.phantom" not in manifest_text:
+        manifest_text = manifest_text.replace("<queries>", "<queries>\\n        <package android:name=\\"app.phantom\\" />\\n        <package android:name=\\"com.solflare.mobile\\" />\\n        <package android:name=\\"com.wallet.crypto.trustapp\\" />\\n        <package android:name=\\"exodusmovement.exodus\\" />", 1)
+        manifest.write_text(manifest_text)
+print("WALLET_SELECTION=EXISTING_INSTALLED_APPS")
+
 print("PAYMENT_ROUTING=OWNER_SELECTS_PER_ORDER")
 print("LIVE_TRADE_POLICY=FAIL_CLOSED_APPROVAL_GATED")
 print("LIVE_TRADE_EXECUTOR=SECURE_ADAPTER_CONTRACT_ADDED")
