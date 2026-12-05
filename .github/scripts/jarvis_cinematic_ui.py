@@ -280,8 +280,7 @@ def once(source, old, new, label):
         raise SystemExit(f"{label}: expected one exact anchor, found {count}")
     return source.replace(old, new, 1)
 
-# Guided first-run phone permission wizard. Special permissions return through permissionRevision;
-# microphone uses a dedicated runtime launcher and never starts listening automatically.
+# Guided first-run phone permission wizard: Accessibility, Overlay and Microphone.
 main_path = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
 m = main_path.read_text()
 if "setupMicrophonePermissionLauncher" not in m:
@@ -313,11 +312,11 @@ permission_state_new = permission_state_anchor + """
                     checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 }"""
 if "val microphoneEnabled = remember(permissionRevisionValue)" not in m:
-    if m.count(permission_state_anchor) != 1:
-        raise SystemExit("MainActivity microphone status anchor mismatch")
-    m = m.replace(permission_state_anchor, permission_state_new, 1)
-m = m.replace("if (!accessibilityEnabled || !overlayEnabled) {",
-              "if (!accessibilityEnabled || !overlayEnabled || !microphoneEnabled) {", 1)
+    m = once(m, permission_state_anchor, permission_state_new, "MainActivity microphone status")
+if "if (!accessibilityEnabled || !overlayEnabled || !microphoneEnabled)" not in m:
+    m = once(m, "if (!accessibilityEnabled || !overlayEnabled) {",
+             "if (!accessibilityEnabled || !overlayEnabled || !microphoneEnabled) {",
+             "MainActivity permission gate")
 permission_call = """                    PermissionScreen(
                         accessibilityEnabled = accessibilityEnabled,
                         overlayEnabled = overlayEnabled,
@@ -332,10 +331,8 @@ permission_call_new = """                    PermissionScreen(
                         onEnableOverlay = { startOverlaySettings() },
                         onEnableMicrophone = { requestSetupMicrophonePermission() }
                     )"""
-if permission_call in m:
-    m = m.replace(permission_call, permission_call_new, 1)
-elif permission_call_new not in m:
-    raise SystemExit("MainActivity PermissionScreen call anchor mismatch")
+if permission_call_new not in m:
+    m = once(m, permission_call, permission_call_new, "MainActivity PermissionScreen call")
 permission_signature = """fun PermissionScreen(
     accessibilityEnabled: Boolean,
     overlayEnabled: Boolean,
@@ -350,12 +347,11 @@ permission_signature_new = """fun PermissionScreen(
     onEnableOverlay: () -> Unit,
     onEnableMicrophone: () -> Unit
 )"""
-if permission_signature in m:
-    m = m.replace(permission_signature, permission_signature_new, 1)
-elif permission_signature_new not in m:
-    raise SystemExit("PermissionScreen function signature anchor mismatch")
-active_anchor = """        if (accessibilityEnabled && overlayEnabled) {"""
-mic_button = """        if (!microphoneEnabled) {
+if permission_signature_new not in m:
+    m = once(m, permission_signature, permission_signature_new, "PermissionScreen signature")
+if "Разрешить микрофон" not in m:
+    active_anchor = """        if (accessibilityEnabled && overlayEnabled) {"""
+    mic_button = """        if (!microphoneEnabled) {
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(16.dp))
             androidx.compose.material3.Button(
                 onClick = onEnableMicrophone,
@@ -366,37 +362,56 @@ mic_button = """        if (!microphoneEnabled) {
         }
 
         if (accessibilityEnabled && overlayEnabled && microphoneEnabled) {"""
-if "Разрешить микрофон" not in m:
-    if m.count(active_anchor) != 1:
-        raise SystemExit("PermissionScreen microphone button insertion anchor mismatch")
-    m = m.replace(active_anchor, mic_button, 1)
+    m = once(m, active_anchor, mic_button, "PermissionScreen microphone action")
 else:
-    m = m.replace(active_anchor, "        if (accessibilityEnabled && overlayEnabled && microphoneEnabled) {", 1)
+    m = m.replace("if (accessibilityEnabled && overlayEnabled) {",
+                  "if (accessibilityEnabled && overlayEnabled && microphoneEnabled) {", 1)
 main_path.write_text(m)
 
-# Wire voice preferences to the actual encrypted VoiceManager settings.
+# Persist the voice preferences through the same encrypted store used by the service.
 s = settings_path.read_text()
-for imp in ["import com.openjarvis.voice.VoiceManager", "import com.openjarvis.voice.STTMode", "import androidx.compose.ui.platform.LocalUriHandler"]:
-    if "import " + imp.split("import ",1)[-1] not in s:
-        s = s.replace("package com.openjarvis.ui.settings\n", "package com.openjarvis.ui.settings\n" + imp + "\n", 1)
+for imp in [
+    "import com.openjarvis.voice.VoiceManager",
+    "import com.openjarvis.voice.STTMode",
+    "import androidx.compose.ui.platform.LocalUriHandler"
+]:
+    if imp not in s:
+        s = s.replace("package com.openjarvis.ui.settings\n",
+                      "package com.openjarvis.ui.settings\n" + imp + "\n", 1)
+
 voice_state_anchor = """    var selectedProvider by remember { mutableStateOf(initialProvider) }"""
 voice_state_new = """    val voiceContext = LocalContext.current
     val voiceSettingsManager = remember(voiceContext) { VoiceManager(voiceContext) }
     DisposableEffect(voiceSettingsManager) { onDispose { voiceSettingsManager.release() } }
 
-    var selectedProvider by remember { mutableStateOf("Groq") }"""
+    var selectedProvider by remember { mutableStateOf(initialProvider) }"""
 if "val voiceSettingsManager = remember(voiceContext)" not in s:
-    if s.count(voice_state_anchor) != 1:
-        raise SystemExit("SettingsScreen VoiceManager state anchor mismatch")
-    s = s.replace(voice_state_anchor, voice_state_new, 1)
-s = s.replace("var speakResults by remember { mutableStateOf(true) }",
-              "var speakResults by remember(voiceSettingsManager) { mutableStateOf(voiceSettingsManager.isSpeakResultsEnabled()) }", 1)
-s = s.replace("var speechRate by remember { mutableStateOf(1.05f) }",
-              "var speechRate by remember(voiceSettingsManager) { mutableStateOf(voiceSettingsManager.getSpeechRate()) }", 1)
-s = s.replace('var sttMode by remember { mutableStateOf("Push to Talk") }',
-              'var sttMode by remember(voiceSettingsManager) { mutableStateOf(if (voiceSettingsManager.getSTTMode() == STTMode.AUTO_VAD) "Автоматически (VAD)" else "Нажми и говори") }', 1)
+    s = once(s, voice_state_anchor, voice_state_new, "SettingsScreen VoiceManager state")
+
+old_speak = "var speakResults by remember { mutableStateOf(true) }"
+new_speak = "var speakResults by remember(voiceSettingsManager) { mutableStateOf(voiceSettingsManager.isSpeakResultsEnabled()) }"
+if old_speak in s:
+    s = s.replace(old_speak, new_speak, 1)
+elif new_speak not in s:
+    raise SystemExit("SettingsScreen speak-results state anchor mismatch")
+
+old_rate = "var speechRate by remember { mutableStateOf(1.05f) }"
+new_rate = "var speechRate by remember(voiceSettingsManager) { mutableStateOf(voiceSettingsManager.getSpeechRate()) }"
+if old_rate in s:
+    s = s.replace(old_rate, new_rate, 1)
+elif new_rate not in s:
+    raise SystemExit("SettingsScreen speech-rate state anchor mismatch")
+
+old_mode = 'var sttMode by remember { mutableStateOf("Нажми и говори") }'
+new_mode = 'var sttMode by remember(voiceSettingsManager) { mutableStateOf(if (voiceSettingsManager.getSTTMode() == STTMode.AUTO_VAD) "Автоматически (VAD)" else "Нажми и говори") }'
+if old_mode in s:
+    s = s.replace(old_mode, new_mode, 1)
+elif "voiceSettingsManager.getSTTMode()" not in s:
+    raise SystemExit("SettingsScreen STT mode state anchor mismatch")
+
 s = s.replace("onToggle = { speakResults = !speakResults }",
               "onToggle = { val next = !speakResults; speakResults = next; voiceSettingsManager.setSpeakResultsEnabled(next) }", 1)
+
 old_stt = """                                .clickable { 
                                     sttMode = if (sttMode == "Нажми и говори") "Автоматически (VAD)" else "Нажми и говори"
                                 }"""
@@ -404,14 +419,17 @@ new_stt = """                                .clickable {
                                     val nextMode = if (sttMode == "Нажми и говори") "Автоматически (VAD)" else "Нажми и говори"
                                     sttMode = nextMode
                                     voiceSettingsManager.setSTTMode(
-                                        if (nextMode == "Auto (VAD)") STTMode.AUTO_VAD else STTMode.PUSH_TO_TALK
+                                        if (nextMode == "Автоматически (VAD)") STTMode.AUTO_VAD else STTMode.PUSH_TO_TALK
                                     )
                                 }"""
-if old_stt in s) s=s.replace(old_stt,new_stt,1);
-else if(!s.includes("voiceSettingsManager.setSTTMode(")) throw new Error("Settings STT mode click anchor mismatch");
-const sliderAnchor = """                    // Model status
+if old_stt in s:
+    s = s.replace(old_stt, new_stt, 1)
+elif "voiceSettingsManager.setSTTMode(" not in s:
+    raise SystemExit("SettingsScreen STT mode action anchor mismatch")
+
+slider_anchor = """                    // Model status
                     Surface("""
-const sliderBlock = """                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+slider_block = """                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Темп речи", color = VoidColor.TextSecondary, fontSize = 12.sp)
                             Text(String.format(java.util.Locale.US, "%.2f×", speechRate), color = VoidColor.Cyan, fontSize = 12.sp)
@@ -430,8 +448,10 @@ const sliderBlock = """                    Column(Modifier.fillMaxWidth().paddin
 
                     // Model status
                     Surface("""
-if(!s.includes("voiceSettingsManager.setSpeechRate(value)")) s=once(s,sliderAnchor,sliderBlock,"speech rate slider");
-const aboutAnchor = """private fun AboutRow(
+if "voiceSettingsManager.setSpeechRate(value)" not in s:
+    s = once(s, slider_anchor, slider_block, "SettingsScreen speech rate slider")
+
+about_anchor = """private fun AboutRow(
     title: String,
     value: String,
     isLink: Boolean = false
@@ -440,7 +460,7 @@ const aboutAnchor = """private fun AboutRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp),"""
-const aboutNew = """private fun AboutRow(
+about_new = """private fun AboutRow(
     title: String,
     value: String,
     isLink: Boolean = false
@@ -451,11 +471,13 @@ const aboutNew = """private fun AboutRow(
             .fillMaxWidth()
             .clickable(enabled = isLink) { uriHandler.openUri("https://github.com/tokenarc/open-jarvis") }
             .padding(16.dp),"""
-if(!s.includes('uriHandler.openUri("https://github.com/tokenarc/open-jarvis")')) s=once(s,aboutAnchor,aboutNew,"About GitHub link");
-const permissionsAnchor = """                Spacer(modifier = Modifier.height(32.dp))
+if 'uriHandler.openUri("https://github.com/tokenarc/open-jarvis")' not in s:
+    s = once(s, about_anchor, about_new, "About GitHub link")
+
+permissions_anchor = """                Spacer(modifier = Modifier.height(32.dp))
                 
                 SectionLabel("О ПРИЛОЖЕНИИ")"""
-const permissionsNew = """                Spacer(modifier = Modifier.height(12.dp))
+permissions_new = """                Spacer(modifier = Modifier.height(12.dp))
 
                 PermissionRow(
                     title = "Микрофон",
@@ -473,8 +495,9 @@ const permissionsNew = """                Spacer(modifier = Modifier.height(12.d
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                SectionLabel("ABOUT")"""
-if(!s.includes('title = "Уведомления"')) s=once(s,permissionsAnchor,permissionsNew,"additional settings permission rows");
+                SectionLabel("О ПРИЛОЖЕНИИ")"""
+if 'title = "Уведомления"' not in s:
+    s = once(s, permissions_anchor, permissions_new, "SettingsScreen additional permission rows")
 settings_path.write_text(s)
 
 print("SPEECH_SYNC_MOUTH_AND_CORE_CONNECTED_TO_TTS")
