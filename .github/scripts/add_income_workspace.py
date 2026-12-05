@@ -162,7 +162,7 @@ guidance = """AUTONOMOUS INCOME WORKFLOW:
           - MARKET RESEARCH: When asked to inspect markets, gather current public data from available sources, compare assets and sectors, summarize catalysts, liquidity, volume, volatility, fees, slippage and downside scenarios, and timestamp every quote. Clearly distinguish live data from delayed or unavailable data.
           - MEMECOIN ANALYSIS: For each candidate, inspect contract address and network, liquidity depth and lock/burn evidence where available, holder concentration, deployer history, mint/freeze authorities, trading volume quality, buy/sell tax, honeypot indicators and rug-pull signals. Never present an unverified token as safe; explain uncertainty and reject obvious scam indicators.
           - TRADING WORKFLOW: Build a written trade plan with thesis, entry range, invalidation/stop, target, position size, maximum loss, fees and slippage before any live order. Maintain a separate paper-trading journal and calculate realized/unrealized P&L only from sourced prices and actual fills. Never fabricate fills or balances.
-          - LIVE TRADING: Do not place a live trade, sign a transaction, move funds, or change wallet permissions unless the owner has explicitly enabled a bounded trading policy and the exact wallet/network, maximum position, maximum daily loss, allowed assets and emergency stop are configured. If those controls or a secure wallet connector are absent, perform research and paper trading only. Never request or store seed phrases or private keys in chat.
+          - LIVE TRADING: The intended mode is autonomous live trading inside a policy the owner explicitly enabled in advance; do not ask for approval on every routine buy/sell when the order remains within that policy. Before autonomous trading starts, require one-time owner setup of the existing terminal wallet session, network, allowed venue(s), allowed token/contract list, maximum position, maximum daily loss, maximum slippage, maximum fee and emergency stop. Enforce those limits on every order and stop automatically when any limit is reached. Ask the owner only for a new wallet/account/network, a venue or asset outside the allow-list, changing policy limits, withdrawing/transferring funds, or changing wallet permissions. Never request or store seed phrases, private keys, passwords or one-time codes. Use only the terminal's native wallet-signing flow; do not bypass wallet confirmation or security. If a venue's real UI adapter and native signing path are not implemented and verified, report live execution unavailable instead of claiming a trade.
           - BUSINESS EXECUTION: Work through research, lead qualification, truthful message drafting, order tracking, delivery checklists and profit bookkeeping. Use only installed/authorized apps and channels; report any missing capability instead of pretending an external action happened.
 
           """
@@ -361,7 +361,11 @@ data class LiveTradePolicy(
     val maxPositionUsd: Double,
     val maxDailyLossUsd: Double,
     val allowedSymbols: Set<String>,
-    val requireOwnerApprovalPerTrade: Boolean = true
+    val allowedVenues: Set<String> = setOf("pumpfun", "axiom"),
+    val maxFeeUsd: Double = 1.0,
+    val ownerApprovedPolicy: Boolean = false,
+    val emergencyStop: Boolean = false,
+    val requireOwnerApprovalPerTrade: Boolean = false
 )
 
 data class LiveTradeOrder(
@@ -370,8 +374,10 @@ data class LiveTradeOrder(
     val side: String,
     val amountUsd: Double,
     val slippageBps: Int,
-    val ownerApproved: Boolean,
-    val idempotencyKey: String
+    val ownerApproved: Boolean = false,
+    val idempotencyKey: String,
+    val venue: String = "pumpfun",
+    val estimatedFeeUsd: Double = 0.0
 )
 
 data class LiveTradeReceipt(
@@ -389,14 +395,17 @@ interface LiveTradeExecutor {
 /** Central fail-closed guard shared by any future real DEX adapter. */
 object LiveTradeGate {
     fun validate(order: LiveTradeOrder, policy: LiveTradePolicy, dailyLossUsd: Double) {
-        require(policy.enabled) { "Live trading is disabled; configure it explicitly first" }
-        require(policy.walletPublicAddress.isNotBlank()) { "Connect a wallet first" }
+        require(policy.enabled && policy.ownerApprovedPolicy) { "Owner must enable a bounded live-trading policy first" }
+        require(!policy.emergencyStop) { "Emergency stop is active" }
+        require(policy.walletPublicAddress.isNotBlank()) { "Select the existing terminal wallet first" }
         require(order.network.equals(policy.network, ignoreCase = true)) { "Wrong network" }
+        require(order.venue.lowercase() in policy.allowedVenues.map { it.lowercase() }) { "Trading venue is not allow-listed" }
         require(order.symbol in policy.allowedSymbols) { "Asset is not allow-listed" }
         require(order.amountUsd > 0.0 && order.amountUsd <= policy.maxPositionUsd) { "Position exceeds policy limit" }
         require(dailyLossUsd < policy.maxDailyLossUsd) { "Daily loss limit reached" }
         require(order.slippageBps in 1..300) { "Slippage limit must be 1-300 bps" }
-        require(order.ownerApproved) { "Owner approval required for live trade" }
+        require(order.estimatedFeeUsd in 0.0..policy.maxFeeUsd) { "Estimated fees exceed policy limit" }
+        if (policy.requireOwnerApprovalPerTrade) require(order.ownerApproved) { "Owner approval required for this trade" }
         require(order.idempotencyKey.isNotBlank()) { "Idempotency key required" }
     }
 }
@@ -462,6 +471,7 @@ wallet_file.write_text("""package com.openjarvis.income
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -514,6 +524,123 @@ class WalletSelection(context: Context) {
 }
 """)
 
+
+# Shared terminal trading contracts for Pump.fun and Axiom. Venue adapters reuse the
+# already-open terminal session and delegate UI interaction to the Android accessibility bridge.
+terminal_file = Path("source/app/src/main/java/com/openjarvis/income/TerminalTrading.kt")
+terminal_file.write_text("""package com.openjarvis.income
+
+import java.util.Locale
+
+enum class TradingVenue(val id: String, val displayName: String, val hostHints: List<String>) {
+    PUMP_FUN("pumpfun", "Pump.fun", listOf("pump.fun", "pumpfun.com")),
+    AXIOM("axiom", "Axiom", listOf("axiom.trade"))
+}
+
+data class TerminalSession(
+    val venue: TradingVenue,
+    val packageName: String?,
+    val pageUrl: String,
+    val walletPublicAddress: String?,
+    val network: String,
+    val connected: Boolean
+)
+
+data class TerminalOrderRequest(
+    val tokenName: String,
+    val tokenAddress: String,
+    val side: String,
+    val amountUsd: Double,
+    val slippageBps: Int,
+    val idempotencyKey: String
+)
+
+data class TerminalOrderResult(
+    val transactionSignature: String?,
+    val terminalOrderId: String?,
+    val filledAmount: Double,
+    val averagePriceUsd: Double,
+    val feeUsd: Double,
+    val confirmed: Boolean,
+    val statusText: String
+)
+
+/** Implemented by the app's accessibility/browser bridge; it must never export wallet secrets. */
+interface TerminalUiPort {
+    suspend fun inspectSession(): TerminalSession?
+    suspend fun openVenue(venue: TradingVenue): Boolean
+    suspend fun readVisibleText(): String
+    suspend fun tapVisibleControl(exactOrAccessibleLabel: String): Boolean
+    suspend fun enterText(fieldLabel: String, value: String): Boolean
+    suspend fun waitForWalletOrOrderResult(timeoutMs: Long): String?
+}
+
+/** A venue adapter uses the terminal already open on the device, not a newly generated wallet. */
+interface VenueTradingAdapter {
+    val venue: TradingVenue
+    suspend fun inspect(port: TerminalUiPort): TerminalSession?
+    suspend fun prepareOrder(port: TerminalUiPort, request: TerminalOrderRequest): Boolean
+    suspend fun submitThroughNativeWallet(port: TerminalUiPort): String?
+    suspend fun verifyOrder(port: TerminalUiPort, submission: String): TerminalOrderResult
+}
+
+abstract class AccessibilityVenueAdapter(
+    final override val venue: TradingVenue
+) : VenueTradingAdapter {
+    override suspend fun inspect(port: TerminalUiPort): TerminalSession? {
+        val session = port.inspectSession() ?: return null
+        val page = session.pageUrl.lowercase(Locale.ROOT)
+        val matches = venue.hostHints.any { page.contains(it) }
+        return session.takeIf { matches && it.connected && !session.walletPublicAddress.isNullOrBlank() }
+    }
+
+    override suspend fun prepareOrder(port: TerminalUiPort, request: TerminalOrderRequest): Boolean {
+        require(request.tokenAddress.isNotBlank())
+        require(request.side.equals("buy", true) || request.side.equals("sell", true))
+        require(request.amountUsd > 0.0)
+        val visible = port.readVisibleText()
+        if (visible.isBlank()) return false
+        // Exact controls are intentionally supplied by venue-specific selectors in the next adapter layer.
+        return false
+    }
+
+    override suspend fun submitThroughNativeWallet(port: TerminalUiPort): String? {
+        // The adapter must invoke the terminal's own connect/sign flow; never scrape keys or bypass it.
+        return port.waitForWalletOrOrderResult(30_000)
+    }
+
+    override suspend fun verifyOrder(port: TerminalUiPort, submission: String): TerminalOrderResult {
+        val visible = port.readVisibleText()
+        return TerminalOrderResult(
+            transactionSignature = submission.takeIf { it.length >= 32 },
+            terminalOrderId = null,
+            filledAmount = 0.0,
+            averagePriceUsd = 0.0,
+            feeUsd = 0.0,
+            confirmed = false,
+            statusText = if (visible.isBlank()) "Unable to verify terminal result" else "Needs venue-specific fill parser"
+        )
+    }
+}
+
+class PumpFunTradingAdapter : AccessibilityVenueAdapter(TradingVenue.PUMP_FUN)
+class AxiomTradingAdapter : AccessibilityVenueAdapter(TradingVenue.AXIOM)
+
+/** Routes a request only to an adapter that matches the already-open terminal session. */
+class TerminalTradingRouter(
+    private val port: TerminalUiPort,
+    private val adapters: List<VenueTradingAdapter> = listOf(PumpFunTradingAdapter(), AxiomTradingAdapter())
+) {
+    suspend fun activeAdapter(): Pair<VenueTradingAdapter, TerminalSession>? {
+        for (adapter in adapters) {
+            val session = adapter.inspect(port)
+            if (session != null) return adapter to session
+        }
+        return null
+    }
+}
+""")
+print("TERMINAL_TRADING_CONTRACTS=GENERATED")
 
 # Declare package visibility for installed wallet-app discovery on Android 11+.
 manifest = Path("source/app/src/main/AndroidManifest.xml")
