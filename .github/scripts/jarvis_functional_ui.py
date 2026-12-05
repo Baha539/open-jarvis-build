@@ -5,7 +5,10 @@ root=Path("source/app/src/main/java/com/openjarvis")
 # DASHBOARD: real task outcome metrics and clickable history.
 p=root/"ui/dashboard/DashboardScreen.kt"; s=p.read_text()
 for imp in ["import androidx.compose.ui.draw.alpha", "import androidx.compose.foundation.lazy.items"]:
-    if imp not in s: s=s.replace("package com.openjarvis.ui.dashboard\\n", "package com.openjarvis.ui.dashboard\\n\\n"+imp+"\\n", 1)
+    if imp not in s:
+        lines=s.splitlines()
+        lines.insert(1, imp)
+        s="\n".join(lines)+"\n"
 s=s.replace('''    var recentTasks by remember { mutableStateOf<List<TaskNode>>(emptyList()) }
     var mostUsedApps by remember { mutableStateOf<List<AppNode>>(emptyList()) }
     var isSystemActive by remember { mutableStateOf(true) }''','''    var recentTasks by remember { mutableStateOf<List<TaskNode>>(emptyList()) }
