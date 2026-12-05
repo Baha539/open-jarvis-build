@@ -1602,6 +1602,20 @@ jobs:
           p.write_text(source)
           print("ACCESSIBILITY_API_ANNOTATION_NORMALIZED")
           PY
+          echo "=== POST_LINTFIX ACCESSIBILITY SOURCE (LINES 170-188) ==="
+          nl -ba app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt | sed -n '170,188p'
+          echo "=== POST_LINTFIX ANDROIDX REFERENCES ==="
+          grep -n -E 'androidx|RequiresApi|TargetApi|\.scale\(' app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt || true
+          echo "=== POST_LINTFIX REFERENCE AUDIT ==="
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
+          lines = p.read_text().splitlines()
+          for n, line in enumerate(lines, 1):
+              if "androidx" in line:
+                  print(f"ANDROIDX_REFERENCE line={n}: {line.strip()}")
+          print(f"SOURCE_LINES={len(lines)}")
+          PY
           set +e
           gradle --no-daemon --max-workers=2 testDebugUnitTest lintDebug
           BUILD_STATUS=$?
