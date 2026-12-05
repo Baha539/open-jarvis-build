@@ -1571,6 +1571,37 @@ jobs:
           # must complete cleanly before tests and the authoritative lint report.
           gradle --no-daemon --max-workers=2 :app:lintFix
           echo "ANDROID_LINT_FIX_SECOND_PASS=SUCCESS"
+          # lintFix rewrites the platform API annotation into an AndroidX annotation.
+          # This service only needs the platform annotation; restore it after lintFix
+          # so the generated source has no unnecessary AndroidX annotation reference.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
+          source = p.read_text()
+          source = re.sub(
+              r"(?m)^\\s*import androidx\\.annotation\\.RequiresApi\\s*\\n",
+              "",
+              source,
+          )
+          source = re.sub(
+              r"(?m)^\\s*import androidx\\.core\\.graphics\\.scale\\s*\\n",
+              "",
+              source,
+          )
+          source, count = re.subn(
+              r"@(?:androidx\\.annotation\\.)?RequiresApi\\s*\\(\\s*30\\s*\\)",
+              "@android.annotation.TargetApi(30)",
+              source,
+          )
+          if count != 1:
+              raise SystemExit(f"Expected exactly one API-30 annotation rewrite, found {count}")
+          if "androidx.annotation.RequiresApi" in source or "androidx.core.graphics.scale" in source:
+              raise SystemExit("Unwanted AndroidX annotation/KTX reference remains")
+          p.write_text(source)
+          print("ACCESSIBILITY_API_ANNOTATION_NORMALIZED")
+          PY
           set +e
           gradle --no-daemon --max-workers=2 testDebugUnitTest lintDebug
           BUILD_STATUS=$?
