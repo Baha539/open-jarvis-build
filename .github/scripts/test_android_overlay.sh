@@ -62,27 +62,64 @@ if [ "$ACCESSIBILITY_ENABLED" != "1" ] || [[ "$ACCESSIBILITY_SETTING" != *"Jarvi
   exit 1
 fi
 adb logcat -c
+# Let Android finish applying accessibility and overlay app-ops before opening the app.
+sleep 8
 adb shell am start -n com.openjarvis/.ui.MainActivity
-sleep 3
 
-# The app intentionally starts the floating overlay only after the owner taps
-# "Start Jarvis / Termux bridge"; grant permissions alone must not auto-launch it.
-adb shell uiautomator dump /sdcard/jarvis-home-ui.xml >/dev/null 2>&1
-adb pull /sdcard/jarvis-home-ui.xml "$GITHUB_WORKSPACE/jarvis-home-ui.xml" >/dev/null
+# Poll the real UI hierarchy. If Android presents its transient System UI ANR
+# dialog, press "Wait" and retry; do not mistake it for a missing Jarvis control.
 python3 - <<'PY'
+import re, subprocess, time
 import xml.etree.ElementTree as ET
-root = ET.parse("jarvis-home-ui.xml").getroot()
+
 targets = {"Start Jarvis / Termux bridge", "Запустить мост Jarvis / Termux", "Включить / выключить Jarvis"}
-import re
 bounds = None
-for node in root.iter("node"):
-    if node.attrib.get("text", "").strip() in targets:
-        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
-        if match:
-            bounds = tuple(map(int, match.groups()))
-            break
+last_labels = []
+for attempt in range(1, 21):
+    subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/jarvis-home-ui.xml"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    subprocess.run(["adb", "pull", "/sdcard/jarvis-home-ui.xml", "jarvis-home-ui.xml"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    try:
+        root = ET.parse("jarvis-home-ui.xml").getroot()
+    except (OSError, ET.ParseError):
+        time.sleep(2)
+        continue
+
+    nodes = list(root.iter("node"))
+    last_labels = [n.attrib.get("text", "").strip() for n in nodes if n.attrib.get("text", "").strip()]
+    if any("System UI isn't responding" in label for label in last_labels):
+        wait_bounds = None
+        for node in nodes:
+            if node.attrib.get("text", "").strip().casefold() == "wait":
+                m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+                if m:
+                    wait_bounds = tuple(map(int, m.groups()))
+                    break
+        if wait_bounds:
+            x1,y1,x2,y2 = wait_bounds
+            subprocess.run(["adb", "shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            print(f"SYSTEM_UI_ANR_DIALOG_DETECTED_WAIT_TAPPED attempt={attempt}")
+        time.sleep(3)
+        continue
+
+    for node in nodes:
+        if node.attrib.get("text", "").strip() in targets:
+            m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+            if m:
+                bounds = tuple(map(int, m.groups()))
+                break
+    if bounds:
+        break
+    time.sleep(2)
+
 if not bounds:
-    raise SystemExit("Start Jarvis / Termux bridge control not found in UI hierarchy")
+    with open("startup-home-failure.png", "wb") as shot:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=shot,
+                       stderr=subprocess.DEVNULL, check=False)
+    raise SystemExit("Jarvis start control not visible after 20 UI checks; visible labels: " + repr(last_labels))
+
 x1,y1,x2,y2 = bounds
 print("START_BRIDGE_BUTTON_BOUNDS=", bounds)
 open("jarvis-start-coordinate.txt", "w").write(f"{(x1+x2)//2} {(y1+y2)//2}\n")
