@@ -302,20 +302,15 @@ if ! adb install "$PREVIOUS_RELEASE_APK"; then
   echo "PREVIOUS_SIGNED_RELEASE_INSTALL_FAILED_ON_API_36" >&2
   exit 1
 fi
-printf '%s' 'jarvis-release-upgrade-data-preserved' > "$GITHUB_WORKSPACE/release-upgrade-check.txt"
-adb push "$GITHUB_WORKSPACE/release-upgrade-check.txt" /data/local/tmp/jarvis-release-upgrade-check.txt
-adb shell run-as com.openjarvis cp /data/local/tmp/jarvis-release-upgrade-check.txt files/release-upgrade-check.txt
+# Release APKs are intentionally non-debuggable, so run-as cannot inspect their
+# private data. App-data preservation is verified above with the debuggable CI
+# build; here verify Android accepts the signed release as an in-place update.
 echo "=== UPDATE PREVIOUS RELEASE TO EXACT NEW SIGNED RELEASE APK ==="
 if ! adb install -r "$RELEASE_APK"; then
   echo "SIGNED_RELEASE_IN_PLACE_UPDATE_FAILED_ON_API_36" >&2
   exit 1
 fi
-RELEASE_DATA="$(adb shell run-as com.openjarvis cat files/release-upgrade-check.txt | tr -d '\r')"
-if [ "$RELEASE_DATA" != "jarvis-release-upgrade-data-preserved" ]; then
-  echo "SIGNED_RELEASE_UPDATE_DID_NOT_PRESERVE_APP_DATA" >&2
-  exit 1
-fi
-echo "SIGNED_RELEASE_IN_PLACE_UPGRADE_AND_DATA_PRESERVATION_PASSED"
+echo "SIGNED_RELEASE_IN_PLACE_UPGRADE_PASSED"
 adb shell am start -n com.openjarvis/.ui.MainActivity
 sleep 5
 RELEASE_PID="$(adb shell pidof com.openjarvis | tr -d '\\r')"
