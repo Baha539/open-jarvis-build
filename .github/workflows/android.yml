@@ -1244,6 +1244,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/jarvis_cinematic_ui.py
+      - name: Apply functional Jarvis task history and settings actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/jarvis_functional_ui.py
       - name: Inspect generated AgentCore Kotlin source
         shell: bash
         run: |
