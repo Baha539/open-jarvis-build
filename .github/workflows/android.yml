@@ -78,7 +78,7 @@ jobs:
           replacements = [
               ("id 'org.jetbrains.kotlin.plugin.serialization' version '1.9.20'", "id 'org.jetbrains.kotlin.plugin.serialization' version '2.5.0'\n    id 'org.jetbrains.kotlin.plugin.compose'"),
               ("    compileSdk 34", "    compileSdk {\n        version = release(37) {\n            minorApiLevel = 1\n        }\n    }"),
-              ("        targetSdk 34", "        targetSdk 36"),
+              ("        targetSdk 34", "        targetSdk 37"),
               ("    composeOptions {\n        kotlinCompilerExtensionVersion '1.5.5'\n    }\n", ""),
               ("androidx.compose.material:material:1.5.4", "androidx.compose.material:material:1.13.1"),
               ("androidx.activity:activity-compose:1.8.2", "androidx.activity:activity-compose:1.13.0"),
@@ -125,9 +125,9 @@ jobs:
           if "android.builtInKotlin=false" not in s:
               s += "\nandroid.builtInKotlin=false\n"
           p.write_text(s)
-          print("TOOLCHAIN: AGP 9.4.0 / Gradle 9.6.0 / Kotlin 2.5.0 / KSP 2.3.14 / SDK 36")
+          print("TOOLCHAIN: AGP 9.4.0 / Gradle 9.6.0 / Kotlin 2.5.0 / KSP 2.3.14 / SDK 37")
           print("DEPENDENCIES: all 19 lint-reported dependencies updated to lint-recommended stable versions")
-          print("TARGET SDK: 36")
+          print("TARGET SDK: 37")
           PY
       - name: Patch Kotlin compilation errors
         shell: bash
@@ -1433,6 +1433,13 @@ jobs:
               "androidx.room:room-compiler": "2.8.5",
               "androidx.test:core": "1.7.0",
               "androidx.test.ext:junit": "1.3.0",
+              "org.jetbrains.kotlinx:kotlinx-coroutines-android": "1.11.0",
+              "org.jetbrains.kotlinx:kotlinx-serialization-json": "1.13.0",
+              "com.squareup.okhttp3:okhttp": "5.5.1",
+              "com.squareup.okhttp3:logging-interceptor": "5.5.1",
+              "com.squareup.okhttp3:okhttp-sse": "5.5.1",
+              "org.robolectric:robolectric": "4.18.1",
+              "org.jetbrains.kotlinx:kotlinx-coroutines-test": "1.11.0",
           }
           for coordinate, version in versions.items():
               pattern = re.compile(r"(" + re.escape(coordinate) + r":)[^'\"]+")
@@ -1441,8 +1448,8 @@ jobs:
                   raise SystemExit(f"Required dependency missing: {coordinate}")
           p.write_text(s)
 
-          if not re.search(r"compileSdk\s*\{\s*version\s*=\s*release\(37\)\s*\{\s*minorApiLevel\s*=\s*1", s) or not re.search(r"targetSdk\s+36", s):
-              raise SystemExit("compileSdk must be 37.1 and targetSdk must remain 36")
+          if not re.search(r"compileSdk\s*\{\s*version\s*=\s*release\(37\)\s*\{\s*minorApiLevel\s*=\s*1", s) or not re.search(r"targetSdk\s+37", s):
+              raise SystemExit("compileSdk must be 37.1 and targetSdk must remain 37")
           leftovers = []
           for coordinate, version in versions.items():
               if re.search(re.escape(coordinate) + r":[^'\"]+", s) and not re.search(re.escape(coordinate) + r":" + re.escape(version) + r"['\"]", s):
@@ -1450,8 +1457,15 @@ jobs:
           if leftovers:
               raise SystemExit("Outdated dependencies remain: " + ", ".join(leftovers))
           print("DEPENDENCY_AUDIT: all declared lint-targeted dependencies normalized")
-          print("SDK_AUDIT: compileSdk=37.1 targetSdk=36")
+          print("SDK_AUDIT: compileSdk=37.1 targetSdk=37")
           PY
+      - name: Apply safe Android Lint quick fixes
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --max-workers=2 -Dlint.autofix.imports=true :app:lintFix
+          echo "SAFE_ANDROID_LINT_QUICK_FIXES_APPLIED"
       - name: Run unit tests and Android lint
         working-directory: source
         shell: bash
@@ -1467,6 +1481,24 @@ jobs:
             cat "$REPORT"
           fi
           exit "$BUILD_STATUS"
+      - name: Require zero Android Lint warnings
+        if: always()
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="app/build/reports/lint-results-debug.txt"
+          if [[ ! -s "$REPORT" ]]; then
+            echo "ANDROID_LINT_REPORT_MISSING"
+            exit 1
+          fi
+          tail -n 1 "$REPORT"
+          if ! grep -Fq "0 errors, 0 warnings" "$REPORT"; then
+            echo "ANDROID_LINT_NOT_CLEAN"
+            grep -E "Warning:|Error:|[0-9]+ errors?, [0-9]+ warnings?" "$REPORT" || true
+            exit 1
+          fi
+          echo "ANDROID_LINT_ZERO_ERRORS_ZERO_WARNINGS"
       - name: Upload unit-test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -1537,7 +1569,7 @@ jobs:
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/jarvis-apk-signature.txt"
           grep -q "Verifies" "$RUNNER_TEMP/jarvis-apk-signature.txt"
           if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
@@ -1585,7 +1617,7 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 36
+          api-level: 37
           arch: x86_64
           profile: pixel_2
           cores: 4
