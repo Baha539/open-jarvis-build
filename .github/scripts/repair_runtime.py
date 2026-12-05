@@ -3204,15 +3204,18 @@ p.write_text(s)
 
 p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
 s = p.read_text()
-old_args = """        indent + "onStartVoice = { requestVoicePermission() },\\n" +
-        indent + "agentState = agentState,\\n" +"""
-new_args = """        indent + "onStartVoice = { requestVoicePermission() },\\n" +
+callback_pattern = re.compile(r'(?m)^(\\s*)onStartVoice = \\{ requestVoicePermission\\(\\) \\},\\n\\1agentState = agentState,')
+def add_attachment_callbacks(match):
+    indent = match.group(1)
+    return (
+        indent + "onStartVoice = { requestVoicePermission() },\\n" +
         indent + "onAnalyzeImage = { agentCore.analyzeImage(it) },\\n" +
         indent + "onReadDocument = { agentCore.readDocument(it) },\\n" +
-        indent + "agentState = agentState,\\n" +"""
-if s.count(old_args) != 1:
+        indent + "agentState = agentState,"
+    )
+s, count = callback_pattern.subn(add_attachment_callbacks, s, count=1)
+if count != 1:
     raise SystemExit("MainActivity attachment callback injection anchor mismatch")
-s = s.replace(old_args, new_args, 1)
 p.write_text(s)
 
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
