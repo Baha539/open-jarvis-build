@@ -45,6 +45,13 @@ private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit, onCon
         ),
         label = "robot_blink"
     )
+    val speaking by SpeechActivity.isSpeaking.collectAsState()
+    val mouthPulse by pulse.animateFloat(
+        initialValue = 0.12f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(150, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "speech_mouth"
+    )
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -93,9 +100,17 @@ private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit, onCon
                 val eyeY = c.y - headH * 0.19f
                 drawRoundRect(Color(0xFF00D9FF).copy(alpha = glow), Offset(c.x - headW * 0.22f - eyeWidth / 2f + gaze.dp.toPx(), eyeY - eyeHeight / 2f), androidx.compose.ui.geometry.Size(eyeWidth, eyeHeight), androidx.compose.ui.geometry.CornerRadius(eyeHeight))
                 drawRoundRect(Color(0xFF00D9FF).copy(alpha = glow), Offset(c.x + headW * 0.22f - eyeWidth / 2f + gaze.dp.toPx(), eyeY - eyeHeight / 2f), androidx.compose.ui.geometry.Size(eyeWidth, eyeHeight), androidx.compose.ui.geometry.CornerRadius(eyeHeight))
+                val mouthWidth = if (speaking) 23.dp.toPx() else 16.dp.toPx()
+                val mouthHeight = if (speaking) (3.dp.toPx() + 8.dp.toPx() * mouthPulse) else 2.dp.toPx()
+                drawRoundRect(
+                    Color(0xFF00DFFF).copy(alpha = if (speaking) 0.96f else 0.42f),
+                    Offset(c.x - mouthWidth / 2f, c.y + headH * 0.10f - mouthHeight / 2f),
+                    androidx.compose.ui.geometry.Size(mouthWidth, mouthHeight),
+                    androidx.compose.ui.geometry.CornerRadius(mouthHeight)
+                )
                 drawRoundRect(Color(0xFF123B63), Offset(c.x - radius * 0.72f, c.y + headH * 0.20f), androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 0.82f), androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()))
                 drawRoundRect(Color(0xFF168DCE).copy(alpha = 0.72f), Offset(c.x - radius * 0.72f, c.y + headH * 0.20f), androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 0.82f), androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
-                drawCircle(Color(0xFF00DFFF).copy(alpha = glow), radius * 0.16f, Offset(c.x, c.y + headH * 0.58f))
+                drawCircle(Color(0xFF00DFFF).copy(alpha = if (speaking) 0.98f else glow), radius * 0.16f, Offset(c.x, c.y + headH * 0.58f))
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -118,7 +133,7 @@ private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit, onCon
             Text("🎙  ОТКРЫТЬ ГОЛОСОВОЙ РЕЖИМ", fontSize = 13.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(9.dp))
-        Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ  •  ИНТЕЛЛЕКТУАЛЬНЫЙ ПОМОЩНИК", color = VoidColor.TextDisabled, fontSize = 8.sp, letterSpacing = 1.sp)
+        Text(if (speaking) "ГОВОРЮ • ГОЛОСОВОЙ КАНАЛ АКТИВЕН" else "ГОТОВ К ДИАЛОГУ • ГОЛОСОВОЕ УПРАВЛЕНИЕ", color = if (speaking) VoidColor.Cyan else VoidColor.TextDisabled, fontSize = 8.sp, letterSpacing = 1.sp)
     }
 }
 
@@ -128,6 +143,77 @@ s, n = pattern.subn(lambda _: hero, s, count=1)
 if n != 1:
     raise SystemExit("Original HeroSection block was not found exactly once")
 dashboard_path.write_text(s)
+if "import com.openjarvis.voice.SpeechActivity" not in s:
+    s = s.replace("import com.openjarvis.ui.theme.VoidColor", "import com.openjarvis.ui.theme.VoidColor\nimport com.openjarvis.voice.SpeechActivity", 1)
+if "import androidx.compose.runtime.collectAsState" not in s:
+    s = s.replace("import androidx.compose.runtime.*", "import androidx.compose.runtime.*\nimport androidx.compose.runtime.collectAsState", 1)
+dashboard_path.write_text(s)
+
+# Share real TextToSpeech utterance state with the dashboard animation.
+speech_path = Path("source/app/src/main/java/com/openjarvis/voice/SpeechActivity.kt")
+speech_path.write_text("""package com.openjarvis.voice
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+object SpeechActivity {
+    private val _isSpeaking = MutableStateFlow(false)
+    val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
+    fun setSpeaking(value: Boolean) { _isSpeaking.value = value }
+}
+""")
+tts_path = Path("source/app/src/main/java/com/openjarvis/voice/AndroidTTSEngine.kt")
+tts = tts_path.read_text()
+old_listener = """                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                })"""
+new_listener = """                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        SpeechActivity.setSpeaking(true)
+                    }
+                    override fun onDone(utteranceId: String?) {
+                        SpeechActivity.setSpeaking(false)
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                        SpeechActivity.setSpeaking(false)
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        SpeechActivity.setSpeaking(false)
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        SpeechActivity.setSpeaking(false)
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                })"""
+if(tts.includes(old_listener)) tts=tts.replace(old_listener,new_listener);
+else if(!tts.includes("SpeechActivity.setSpeaking(true)")) throw new Error("TTS utterance listener anchor mismatch");
+tts=once(tts,"private var speechRate = 0.96f","private var speechRate = 0.92f","cinematic TTS rate");
+tts=once(tts,"private var pitch = 0.98f","private var pitch = 0.86f","cinematic TTS pitch");
+tts=once(tts,"fun stop() { completionCallbacks.clear(); tts?.stop() }","fun stop() { completionCallbacks.clear(); tts?.stop(); SpeechActivity.setSpeaking(false) }","TTS stop state");
+tts_path.writeText(tts)
+
+voiceManagerPath = Path("source/app/src/main/java/com/openjarvis/voice/VoiceManager.kt")
+vm = voiceManagerPath.read_text()
+oldRate = "fun getSpeechRate(): Float = prefs.getFloat(KEY_SPEECH_RATE, 1.05f)"
+newRate = "fun getSpeechRate(): Float = prefs.getFloat(KEY_SPEECH_RATE, 0.92f)"
+if(vm.includes(oldRate)) vm=vm.replace(oldRate,newRate);
+else if(!vm.includes(newRate)) throw new Error("VoiceManager default speech-rate anchor mismatch");
+voiceManagerPath.write_text(vm)
 
 settings_path = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
 s = settings_path.read_text()
@@ -185,6 +271,214 @@ if "private fun SettingsHeroCard()" not in s:
         raise SystemExit("SettingsHeader insertion anchor mismatch")
     s = s[:idx] + settings_hero + s[idx:]
 settings_path.write_text(s)
+
+
+# Guided first-run phone permission wizard. Special permissions return through permissionRevision;
+# microphone uses a dedicated runtime launcher and never starts listening automatically.
+main_path = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+m = main_path.read_text()
+if "setupMicrophonePermissionLauncher" not in m:
+    revision_anchor = "    private val permissionRevision = mutableIntStateOf(0)"
+    if m.count(revision_anchor) != 1:
+        raise SystemExit("MainActivity permissionRevision anchor mismatch")
+    m = m.replace(revision_anchor, revision_anchor + """
+    private val setupMicrophonePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            permissionRevision.intValue++
+        }
+""", 1)
+if "private fun requestSetupMicrophonePermission()" not in m:
+    request_anchor = "    private fun requestVoicePermission()"
+    if m.count(request_anchor) != 1:
+        raise SystemExit("MainActivity requestVoicePermission anchor mismatch")
+    m = m.replace(request_anchor, """    private fun requestSetupMicrophonePermission() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            permissionRevision.intValue++
+        } else {
+            setupMicrophonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+""" + request_anchor, 1)
+permission_state_anchor = """                val overlayEnabled = remember(permissionRevisionValue) { Settings.canDrawOverlays(this) }"""
+permission_state_new = permission_state_anchor + """
+                val microphoneEnabled = remember(permissionRevisionValue) {
+                    checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                }"""
+if "val microphoneEnabled = remember(permissionRevisionValue)" not in m:
+    if m.count(permission_state_anchor) != 1:
+        raise SystemExit("MainActivity microphone status anchor mismatch")
+    m = m.replace(permission_state_anchor, permission_state_new, 1)
+m = m.replace("if (!accessibilityEnabled || !overlayEnabled) {",
+              "if (!accessibilityEnabled || !overlayEnabled || !microphoneEnabled) {", 1)
+permission_call = """                    PermissionScreen(
+                        accessibilityEnabled = accessibilityEnabled,
+                        overlayEnabled = overlayEnabled,
+                        onEnableAccessibility = { startAccessibilitySettings() },
+                        onEnableOverlay = { startOverlaySettings() }
+                    )"""
+permission_call_new = """                    PermissionScreen(
+                        accessibilityEnabled = accessibilityEnabled,
+                        overlayEnabled = overlayEnabled,
+                        microphoneEnabled = microphoneEnabled,
+                        onEnableAccessibility = { startAccessibilitySettings() },
+                        onEnableOverlay = { startOverlaySettings() },
+                        onEnableMicrophone = { requestSetupMicrophonePermission() }
+                    )"""
+if permission_call in m:
+    m = m.replace(permission_call, permission_call_new, 1)
+elif permission_call_new not in m:
+    raise SystemExit("MainActivity PermissionScreen call anchor mismatch")
+permission_signature = """fun PermissionScreen(
+    accessibilityEnabled: Boolean,
+    overlayEnabled: Boolean,
+    onEnableAccessibility: () -> Unit,
+    onEnableOverlay: () -> Unit
+)"""
+permission_signature_new = """fun PermissionScreen(
+    accessibilityEnabled: Boolean,
+    overlayEnabled: Boolean,
+    microphoneEnabled: Boolean,
+    onEnableAccessibility: () -> Unit,
+    onEnableOverlay: () -> Unit,
+    onEnableMicrophone: () -> Unit
+)"""
+if permission_signature in m:
+    m = m.replace(permission_signature, permission_signature_new, 1)
+elif permission_signature_new not in m:
+    raise SystemExit("PermissionScreen function signature anchor mismatch")
+active_anchor = """        if (accessibilityEnabled && overlayEnabled) {"""
+mic_button = """        if (!microphoneEnabled) {
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(16.dp))
+            androidx.compose.material3.Button(
+                onClick = onEnableMicrophone,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                androidx.compose.material3.Text("Разрешить микрофон")
+            }
+        }
+
+        if (accessibilityEnabled && overlayEnabled && microphoneEnabled) {"""
+if "Разрешить микрофон" not in m:
+    if m.count(active_anchor) != 1:
+        raise SystemExit("PermissionScreen microphone button insertion anchor mismatch")
+    m = m.replace(active_anchor, mic_button, 1)
+else:
+    m = m.replace(active_anchor, "        if (accessibilityEnabled && overlayEnabled && microphoneEnabled) {", 1)
+main_path.write_text(m)
+
+# Wire voice preferences to the actual encrypted VoiceManager settings.
+s = settings_path.read_text()
+for imp in ["import com.openjarvis.voice.VoiceManager", "import com.openjarvis.voice.STTMode", "import androidx.compose.ui.platform.LocalUriHandler"]:
+    if "import " + imp.split("import ",1)[-1] not in s:
+        s = s.replace("package com.openjarvis.ui.settings\n", "package com.openjarvis.ui.settings\n" + imp + "\n", 1)
+voice_state_anchor = """    var selectedProvider by remember { mutableStateOf("Groq") }"""
+voice_state_new = """    val voiceContext = LocalContext.current
+    val voiceSettingsManager = remember(voiceContext) { VoiceManager(voiceContext) }
+    DisposableEffect(voiceSettingsManager) { onDispose { voiceSettingsManager.release() } }
+
+    var selectedProvider by remember { mutableStateOf("Groq") }"""
+if "val voiceSettingsManager = remember(voiceContext)" not in s:
+    if s.count(voice_state_anchor) != 1:
+        raise SystemExit("SettingsScreen VoiceManager state anchor mismatch")
+    s = s.replace(voice_state_anchor, voice_state_new, 1)
+s = s.replace("var speakResults by remember { mutableStateOf(true) }",
+              "var speakResults by remember(voiceSettingsManager) { mutableStateOf(voiceSettingsManager.isSpeakResultsEnabled()) }", 1)
+s = s.replace("var speechRate by remember { mutableStateOf(1.05f) }",
+              "var speechRate by remember(voiceSettingsManager) { mutableStateOf(voiceSettingsManager.getSpeechRate()) }", 1)
+s = s.replace('var sttMode by remember { mutableStateOf("Push to Talk") }',
+              'var sttMode by remember(voiceSettingsManager) { mutableStateOf(if (voiceSettingsManager.getSTTMode() == STTMode.AUTO_VAD) "Auto (VAD)" else "Push to Talk") }', 1)
+s = s.replace("onToggle = { speakResults = !speakResults }",
+              "onToggle = { val next = !speakResults; speakResults = next; voiceSettingsManager.setSpeakResultsEnabled(next) }", 1)
+old_stt = """                                .clickable { 
+                                    sttMode = if (sttMode == "Push to Talk") "Auto (VAD)" else "Push to Talk"
+                                }"""
+new_stt = """                                .clickable {
+                                    val nextMode = if (sttMode == "Push to Talk") "Auto (VAD)" else "Push to Talk"
+                                    sttMode = nextMode
+                                    voiceSettingsManager.setSTTMode(
+                                        if (nextMode == "Auto (VAD)") STTMode.AUTO_VAD else STTMode.PUSH_TO_TALK
+                                    )
+                                }"""
+if old_stt in s) s=s.replace(old_stt,new_stt,1);
+else if(!s.includes("voiceSettingsManager.setSTTMode(")) throw new Error("Settings STT mode click anchor mismatch");
+const sliderAnchor = """                    // Model status
+                    Surface("""
+const sliderBlock = """                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Темп речи", color = VoidColor.TextSecondary, fontSize = 12.sp)
+                            Text(String.format(java.util.Locale.US, "%.2f×", speechRate), color = VoidColor.Cyan, fontSize = 12.sp)
+                        }
+                        Slider(
+                            value = speechRate,
+                            onValueChange = { value ->
+                                speechRate = value
+                                voiceSettingsManager.setSpeechRate(value)
+                            },
+                            valueRange = 0.85f..1.12f
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Model status
+                    Surface("""
+if(!s.includes("voiceSettingsManager.setSpeechRate(value)")) s=once(s,sliderAnchor,sliderBlock,"speech rate slider");
+const aboutAnchor = """private fun AboutRow(
+    title: String,
+    value: String,
+    isLink: Boolean = false
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),"""
+const aboutNew = """private fun AboutRow(
+    title: String,
+    value: String,
+    isLink: Boolean = false
+) {
+    val uriHandler = LocalUriHandler.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = isLink) { uriHandler.openUri("https://github.com/tokenarc/open-jarvis") }
+            .padding(16.dp),"""
+if(!s.includes('uriHandler.openUri("https://github.com/tokenarc/open-jarvis")')) s=once(s,aboutAnchor,aboutNew,"About GitHub link");
+const permissionsAnchor = """                Spacer(modifier = Modifier.height(32.dp))
+                
+                SectionLabel("ABOUT")"""
+const permissionsNew = """                Spacer(modifier = Modifier.height(12.dp))
+
+                PermissionRow(
+                    title = "Микрофон",
+                    subtitle = if (settingsContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) "Разрешение включено" else "Нужно для голосовых команд",
+                    onClick = { settingsContext.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + settingsContext.packageName))) }
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                PermissionRow(
+                    title = "Уведомления",
+                    subtitle = if (android.os.Build.VERSION.SDK_INT < 33 || settingsContext.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED) "Разрешение включено" else "Уведомления о работе Jarvis",
+                    onClick = { settingsContext.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + settingsContext.packageName))) }
+                )
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                SectionLabel("ABOUT")"""
+if(!s.includes('title = "Уведомления"')) s=once(s,permissionsAnchor,permissionsNew,"additional settings permission rows");
+settings_path.write_text(s)
+
+print("SPEECH_SYNC_MOUTH_AND_CORE_CONNECTED_TO_TTS")
+print("RUSSIAN_CINEMATIC_TTS_RATE_PITCH_AND_BEST_VOICE")
+print("GUIDED_ACCESSIBILITY_OVERLAY_MICROPHONE_PERMISSION_WIZARD")
+print("VOICE_SETTINGS_PERSIST_SPEAK_RESULTS_STT_MODE_AND_RATE")
+print("SETTINGS_MICROPHONE_NOTIFICATION_STATUS_AND_ABOUT_LINK_CONNECTED")
+
+print("JARVIS_CINEMATIC_DASHBOARD_APPLIED")
+print("ANIMATED_ROBOT_CORE_AND_VOICE_CONTROL_APPLIED")
+print("SETTINGS_CINEMATIC_HEADER_AND_RUSSIAN_SECTIONS_APPLIED")
 
 print("JARVIS_CINEMATIC_DASHBOARD_APPLIED")
 print("ANIMATED_ROBOT_CORE_AND_VOICE_CONTROL_APPLIED")

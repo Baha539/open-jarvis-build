@@ -1586,6 +1586,12 @@ jobs:
               "app/src/main/java/com/openjarvis/mcp/MCPManager.kt": [
                   "androidx.core.content.edit",
               ],
+              "app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt": [
+                  "androidx.compose.ui.platform.LocalLocale",
+              ],
+              "app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt": [
+                  "androidx.core.net.toUri",
+              ],
               "app/src/main/java/com/openjarvis/ui/MainActivity.kt": [
                   "androidx.core.net.toUri",
                   "androidx.core.content.edit",

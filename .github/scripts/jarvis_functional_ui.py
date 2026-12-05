@@ -296,9 +296,9 @@ private fun TestConnectionButton(
     val textColor = when(testState) { is TestState.Success -> VoidColor.Green; is TestState.Error -> VoidColor.Red; else -> VoidColor.Violet }
     OutlinedButton(
         onClick = {
-            if (provider != "Ollama (Local)" && provider != "Local (LlamaCpp)" && apiKey.isBlank()) {
+            if (provider !in setOf("Ollama (Local)", "Local (LlamaCpp)", "Qwen 3 (EC2)") && apiKey.isBlank()) {
                 testState = TestState.Error("API key is empty")
-            } else if (provider == "Custom" && baseUrl.isBlank()) {
+            } else if ((provider == "Custom" || provider == "Qwen 3 (EC2)") && baseUrl.isBlank()) {
                 testState = TestState.Error("Base URL is empty")
             } else {
                 onSave(provider, baseUrl, apiKey, model)
