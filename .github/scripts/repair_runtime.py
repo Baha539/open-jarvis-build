@@ -3388,3 +3388,267 @@ p.write_text(s)
 print("PHOTO PICKER + MULTIMODAL IMAGE ANALYSIS CONNECTED")
 print("PDF PAGE ANALYSIS + DOCX/TEXT DOCUMENT READING CONNECTED")
 print("VOICE MESSAGE INPUT USES EXISTING ANDROID SPEECH RECOGNITION")
+
+# Final voice repair appended after all other source transformations.
+
+
+# FINAL HANDS-FREE VOICE SESSION + RUSSIAN NATURAL TTS
+p = Path("source/app/src/main/java/com/openjarvis/voice/AndroidTTSEngine.kt")
+tts_code = r'''package com.openjarvis.voice
+
+import android.content.Context
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+class AndroidTTSEngine(private val context: Context) {
+    private var tts: TextToSpeech? = null
+    @Volatile private var isReady = false
+    private var speechRate = 0.98f
+    private var pitch = 0.98f
+    private val completionCallbacks = ConcurrentHashMap<String, () -> Unit>()
+
+    init {
+        tts = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val engine = tts ?: return@TextToSpeech
+                val russian = Locale("ru", "RU")
+                val languageStatus = engine.setLanguage(russian)
+                if (languageStatus >= TextToSpeech.LANG_AVAILABLE) {
+                    val bestRussianVoice = engine.voices
+                        ?.filter { it.locale.language == "ru" && !it.isNetworkConnectionRequired }
+                        ?.maxByOrNull { it.quality }
+                    if (bestRussianVoice != null) engine.voice = bestRussianVoice
+                } else {
+                    engine.language = Locale.getDefault()
+                }
+                engine.setSpeechRate(speechRate)
+                engine.setPitch(pitch)
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
+                    }
+                })
+                isReady = true
+            }
+        }
+    }
+
+    fun speak(text: String, onDone: (() -> Unit)? = null) {
+        val clean = text.replace(Regex("\\[\\{.*?\\}\\]"), "")
+            .replace(Regex("[\\[\\]{}\":]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        if (clean.isBlank()) { onDone?.invoke(); return }
+        val engine = tts
+        if (!isReady || engine == null) { onDone?.invoke(); return }
+        val id = "jarvis_" + System.nanoTime().toString()
+        if (onDone != null) completionCallbacks[id] = onDone
+        val result = engine.speak(clean, TextToSpeech.QUEUE_FLUSH, null, id)
+        if (result == TextToSpeech.ERROR) completionCallbacks.remove(id)?.invoke()
+    }
+
+    fun speakQueued(text: String) {
+        val clean = text.replace(Regex("\\s+"), " ").trim()
+        if (isReady && clean.isNotBlank()) {
+            tts?.speak(clean, TextToSpeech.QUEUE_ADD, null, "jarvis_" + System.nanoTime())
+        }
+    }
+
+    fun stop() { completionCallbacks.clear(); tts?.stop() }
+    fun setSpeechRate(rate: Float) {
+        speechRate = rate.coerceIn(0.85f, 1.12f)
+        tts?.setSpeechRate(speechRate)
+    }
+    fun setPitch(pitchValue: Float) {
+        pitch = pitchValue.coerceIn(0.9f, 1.08f)
+        tts?.setPitch(pitch)
+    }
+    fun getSpeechRate(): Float = speechRate
+    fun getPitch(): Float = pitch
+    fun isSpeaking(): Boolean = tts?.isSpeaking ?: false
+    fun release() { stop(); tts?.shutdown(); tts = null; isReady = false }
+}
+'''
+p.write_text(tts_code)
+
+p = Path("source/app/src/main/java/com/openjarvis/voice/VoiceManager.kt")
+s = p.read_text()
+if "private val _assistantActive = MutableStateFlow(false)" not in s:
+    anchor = "    private val _state = MutableStateFlow<VoiceState>(VoiceState.Idle)"
+    if s.count(anchor) != 1: raise SystemExit("VoiceManager state anchor mismatch")
+    s = s.replace(anchor, anchor + "\n    private val _assistantActive = MutableStateFlow(false)\n    val assistantActive: StateFlow<Boolean> = _assistantActive.asStateFlow()", 1)
+if "fun startAssistant()" not in s:
+    anchor = "    // Push-to-talk mode\n    fun startListening()"
+    methods = '''    fun isAssistantActive(): Boolean = _assistantActive.value
+
+    fun startAssistant() {
+        setVoiceEnabled(true)
+        _assistantActive.value = true
+        startListening()
+    }
+
+    fun stopAssistant() {
+        _assistantActive.value = false
+        setVoiceEnabled(false)
+        sttEngine.stop()
+        ttsEngine.stop()
+        _state.value = VoiceState.Idle
+    }
+
+    fun speak(text: String, onDone: (() -> Unit)? = null) {
+        if (isSpeakResultsEnabled()) ttsEngine.speak(text, onDone) else onDone?.invoke()
+    }
+
+'''
+    if s.count(anchor) != 1: raise SystemExit("VoiceManager startListening anchor mismatch")
+    s = s.replace(anchor, methods + anchor, 1)
+s = s.replace('''                        if (isSpeakResultsEnabled()) {
+                            ttsEngine.speak("Heard: $text")
+                        }
+''', "", 2)
+if 'ttsEngine.speak("Heard: $text")' in s: raise SystemExit("Voice echo remains")
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/voice/AndroidSTTEngine.kt")
+s = p.read_text()
+old_language = 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())'
+if s.count(old_language) != 1: raise SystemExit("STT language anchor mismatch")
+s = s.replace(old_language, 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")\n            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")', 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
+s = p.read_text()
+old_sig = """    onStartVoice: () -> Unit,
+    onAnalyzeImage: (Uri) -> Unit,"""
+new_sig = """    onStartVoice: () -> Unit,
+    assistantActive: Boolean,
+    onAnalyzeImage: (Uri) -> Unit,"""
+if s.count(old_sig) != 1: raise SystemExit("DashboardScreen voice state parameter anchor mismatch")
+s = s.replace(old_sig, new_sig, 1)
+old_call = """                onStartVoice = onStartVoice,
+                onAnalyzeImage = onAnalyzeImage,"""
+new_call = """                onStartVoice = onStartVoice,
+                assistantActive = assistantActive,
+                onAnalyzeImage = onAnalyzeImage,"""
+if s.count(old_call) != 1: raise SystemExit("TaskComposer voice state call anchor mismatch")
+s = s.replace(old_call, new_call, 1)
+old_composer = """    onStartVoice: () -> Unit,
+    onAnalyzeImage: (Uri) -> Unit,"""
+new_composer = """    onStartVoice: () -> Unit,
+    assistantActive: Boolean,
+    onAnalyzeImage: (Uri) -> Unit,"""
+if s.count(old_composer) != 1: raise SystemExit("TaskComposer voice state parameter anchor mismatch")
+s = s.replace(old_composer, new_composer, 1)
+old_button = 'Button(onClick = onStartVoice, modifier = Modifier.weight(1f)) { Text("Голосовое сообщение") }'
+if s.count(old_button) != 1: raise SystemExit("TaskComposer voice button anchor mismatch")
+s = s.replace(old_button, 'Button(onClick = onStartVoice, modifier = Modifier.weight(1f)) { Text(if (assistantActive) "Выключить Jarvis" else "Включить Jarvis") }', 1)
+p.write_text(s)
+
+p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
+s = p.read_text()
+old_callback = "onStartVoice = { requestVoicePermission() },"
+new_callback = "onStartVoice = { toggleVoiceAssistant() },\n                        assistantActive = assistantActive,"
+if s.count(old_callback) != 1: raise SystemExit("MainActivity dashboard callback anchor mismatch")
+s = s.replace(old_callback, new_callback, 1)
+old_collect = "                val voiceState by voiceManager.state.collectAsState()"
+if s.count(old_collect) != 1: raise SystemExit("MainActivity voice collector anchor mismatch")
+s = s.replace(old_collect, old_collect + "\n                val assistantActive by voiceManager.assistantActive.collectAsState()", 1)
+
+voice_effect_pattern = re.compile(r'(?ms)^                LaunchedEffect\\(voiceState\\) \\{.*?^                \\}')
+matches = list(voice_effect_pattern.finditer(s))
+if len(matches) != 1: raise SystemExit("MainActivity voice effect anchor mismatch: " + str(len(matches)))
+new_effect = '''                LaunchedEffect(voiceState) {
+                    when (val currentVoiceState = voiceState) {
+                        is VoiceState.Result -> {
+                            val spokenCommand = currentVoiceState.text.trim()
+                            if (assistantActive && spokenCommand.isNotBlank()) {
+                                if (agentState is AgentState.AwaitingConfirmation) {
+                                    when (spokenCommand.lowercase()) {
+                                        "да", "давай", "подтверждаю", "разрешаю", "выполняй",
+                                        "yes", "confirm", "approve", "continue" -> agentCore.confirmPendingTask(true)
+                                        "нет", "не надо", "отмена", "отменяю", "стоп",
+                                        "no", "cancel", "deny", "stop" -> agentCore.confirmPendingTask(false)
+                                        else -> voiceManager.speak("Скажите да для подтверждения или нет для отмены") {
+                                            if (voiceManager.isAssistantActive()) voiceManager.startListening()
+                                        }
+                                    }
+                                } else {
+                                    agentCore.executeTask(spokenCommand)
+                                }
+                            }
+                            voiceManager.resetState()
+                        }
+                        is VoiceState.Error -> {
+                            val voiceError = currentVoiceState.message
+                            voiceManager.resetState()
+                            if (assistantActive && !voiceError.contains("permission", ignoreCase = true)) {
+                                kotlinx.coroutines.delay(1000)
+                                if (voiceManager.isAssistantActive()) voiceManager.startListening()
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+
+                LaunchedEffect(agentState) {
+                    when (val currentAgentState = agentState) {
+                        is AgentState.AwaitingConfirmation -> {
+                            if (assistantActive) voiceManager.speak(currentAgentState.message) {
+                                if (voiceManager.isAssistantActive()) voiceManager.startListening()
+                            }
+                        }
+                        is AgentState.Done -> {
+                            if (assistantActive) voiceManager.speak(currentAgentState.result) {
+                                if (voiceManager.isAssistantActive()) voiceManager.startListening()
+                            }
+                        }
+                        is AgentState.Error -> {
+                            if (assistantActive) voiceManager.speak(currentAgentState.message) {
+                                if (voiceManager.isAssistantActive()) voiceManager.startListening()
+                            }
+                        }
+                        else -> Unit
+                    }
+                }'''
+s = s[:matches[0].start()] + new_effect + s[matches[0].end():]
+
+if "private fun beginVoiceListening()" not in s: raise SystemExit("MainActivity begin voice method missing")
+old_begin = '''private fun beginVoiceListening() {
+    voiceManager.setVoiceEnabled(true)
+    voiceManager.startListening()
+}'''
+new_begin = '''private fun beginVoiceAssistant() {
+    voiceManager.startAssistant()
+}
+
+private fun toggleVoiceAssistant() {
+    if (voiceManager.isAssistantActive()) {
+        voiceManager.stopAssistant()
+        Toast.makeText(this, "Jarvis выключен", Toast.LENGTH_SHORT).show()
+    } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        beginVoiceAssistant()
+        Toast.makeText(this, "Jarvis слушает", Toast.LENGTH_SHORT).show()
+    } else {
+        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+}'''
+if s.count(old_begin) != 1: raise SystemExit("MainActivity voice start method anchor mismatch")
+s = s.replace(old_begin, new_begin, 1)
+s = s.replace("if (granted) beginVoiceListening()", "if (granted) beginVoiceAssistant()", 1)
+p.write_text(s)
+
+print("HANDS_FREE_VOICE_SESSION_CONNECTED")
+print("VOICE_COMMANDS_ROUTE_TO_AGENTCORE")
+print("JARVIS_RELISTENS_AFTER_TASK_AND_SPOKEN_REPLY")
+print("RUSSIAN_TTS_SELECTS_BEST_INSTALLED_OFFLINE_VOICE")
+print("START_STOP_BUTTON_AND_MICROPHONE_PERMISSION_CONNECTED")
+
