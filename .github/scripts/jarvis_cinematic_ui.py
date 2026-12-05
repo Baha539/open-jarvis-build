@@ -23,6 +23,27 @@ private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit) {
         animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "core_glow"
     )
+    val gaze by pulse.animateFloat(
+        initialValue = -2.5f,
+        targetValue = 2.5f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "robot_gaze"
+    )
+    val blink by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.12f,
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = 4600
+                1f at 0
+                1f at 3900
+                0.12f at 3960
+                1f at 4040
+                1f at 4600
+            }
+        ),
+        label = "robot_blink"
+    )
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -66,8 +87,11 @@ private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit) {
                 drawRoundRect(Color(0xFF102C4D), headTop, androidx.compose.ui.geometry.Size(headW, headH), androidx.compose.ui.geometry.CornerRadius(28.dp.toPx()))
                 drawRoundRect(Color(0xFF38BFFF).copy(alpha = 0.72f), headTop, androidx.compose.ui.geometry.Size(headW, headH), androidx.compose.ui.geometry.CornerRadius(28.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
                 drawRoundRect(Color(0xFF050E1B), Offset(headTop.x + headW * 0.10f, headTop.y + headH * 0.40f), androidx.compose.ui.geometry.Size(headW * 0.80f, headH * 0.24f), androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()))
-                drawCircle(Color(0xFF00D9FF).copy(alpha = glow), 5.dp.toPx(), Offset(c.x - headW * 0.22f, c.y - headH * 0.19f))
-                drawCircle(Color(0xFF00D9FF).copy(alpha = glow), 5.dp.toPx(), Offset(c.x + headW * 0.22f, c.y - headH * 0.19f))
+                val eyeHeight = (10.dp.toPx() * blink).coerceAtLeast(1.5.dp.toPx())
+                val eyeWidth = 13.dp.toPx()
+                val eyeY = c.y - headH * 0.19f
+                drawRoundRect(Color(0xFF00D9FF).copy(alpha = glow), Offset(c.x - headW * 0.22f - eyeWidth / 2f + gaze.dp.toPx(), eyeY - eyeHeight / 2f), androidx.compose.ui.geometry.Size(eyeWidth, eyeHeight), androidx.compose.ui.geometry.CornerRadius(eyeHeight))
+                drawRoundRect(Color(0xFF00D9FF).copy(alpha = glow), Offset(c.x + headW * 0.22f - eyeWidth / 2f + gaze.dp.toPx(), eyeY - eyeHeight / 2f), androidx.compose.ui.geometry.Size(eyeWidth, eyeHeight), androidx.compose.ui.geometry.CornerRadius(eyeHeight))
                 drawRoundRect(Color(0xFF123B63), Offset(c.x - radius * 0.72f, c.y + headH * 0.20f), androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 0.82f), androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()))
                 drawRoundRect(Color(0xFF168DCE).copy(alpha = 0.72f), Offset(c.x - radius * 0.72f, c.y + headH * 0.20f), androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 0.82f), androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
                 drawCircle(Color(0xFF00DFFF).copy(alpha = glow), radius * 0.16f, Offset(c.x, c.y + headH * 0.58f))
