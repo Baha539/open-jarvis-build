@@ -91,7 +91,7 @@ class AndroidTTSEngine(private val context: Context) {
         val locale = languageFor(text)
         val matching = engine.voices.orEmpty()
             .filter { it.locale.language == locale.language }
-            .sortedWith(compareBy<Voice> { it.isNetworkConnectionRequired }.thenByDescending { it.quality })
+            .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.isNetworkConnectionRequired })
         val selected = matching.firstOrNull()
         if (selected != null) {
             engine.voice = selected
@@ -193,6 +193,40 @@ if missing:
 
 access_path = ROOT / "accessibility/JarvisAccessibilityService.kt"
 access = access_path.read_text()
+
+# Text labels are often child nodes of a clickable row/button. Walk upward to the
+# nearest clickable ancestor instead of requiring the text node itself to be clickable.
+click_pattern = re.compile(r'(?ms)^    private fun clickMatchingNode\\(node: AccessibilityNodeInfo, target: String\\): Boolean \\{.*?^    \\}\\n(?=\\n    fun typeText)')
+click_replacement = '''    private fun clickMatchingNode(node: AccessibilityNodeInfo, target: String): Boolean {
+        val nodeText = node.text?.toString()?.lowercase().orEmpty()
+        val description = node.contentDescription?.toString()?.lowercase().orEmpty()
+        if ((nodeText.contains(target) || description.contains(target)) && node.isVisibleToUser) {
+            var candidate: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+            while (candidate != null) {
+                val parent = candidate.parent
+                val clicked = candidate.isClickable && candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                candidate.recycle()
+                if (clicked) {
+                    parent?.recycle()
+                    return true
+                }
+                candidate = parent
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val clicked = try { clickMatchingNode(child, target) } finally { child.recycle() }
+            if (clicked) return true
+        }
+        return false
+    }
+'''
+access, click_count = click_pattern.subn(lambda _: click_replacement, access, count=1)
+if click_count != 1:
+    if "var candidate: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)" not in access:
+        raise SystemExit("Accessibility text-to-clickable-parent patch anchor mismatch")
+access_path.write_text(access)
+
 required_methods = (
     "fun openAppByPackage(", "fun tapByText(", "suspend fun tapAt(",
     "suspend fun longPressByText(", "suspend fun swipe(",
@@ -204,6 +238,19 @@ if missing:
     raise SystemExit("AccessibilityService is missing device-control methods: " + repr(missing))
 
 manifest = Path("source/app/src/main/AndroidManifest.xml").read_text()
+queries_start = manifest.find("<queries>")
+queries_end = manifest.find("</queries>", queries_start)
+if queries_start < 0 or queries_end < 0:
+    raise SystemExit("Android package-visibility queries block missing")
+queries_block = manifest[queries_start:queries_end]
+launcher_query = """<intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        """
+if 'android.intent.action.MAIN' not in queries_block or 'android.intent.category.LAUNCHER' not in queries_block:
+    manifest = manifest[:queries_end] + launcher_query + manifest[queries_end:]
+    Path("source/app/src/main/AndroidManifest.xml").write_text(manifest)
 access_config = Path("source/app/src/main/res/xml/accessibility_service_config.xml").read_text()
 if ".accessibility.JarvisAccessibilityService" not in manifest:
     raise SystemExit("Jarvis AccessibilityService is not registered in AndroidManifest")
