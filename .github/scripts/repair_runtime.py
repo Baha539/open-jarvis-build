@@ -2006,7 +2006,7 @@ ui_translations = {
         '"TELL JARVIS"': '"СКАЖИТЕ ДЖАРВИСУ"',
         '"Run task"': '"Выполнить задачу"',
         '"Open an app, research, or run a task…"': '"Откройте приложение, найдите информацию или поручите задачу…"',
-        '"Speak"': '"Говорить"',
+        '"Speak"': '"Голосовое сообщение"',
 
         '"Start Jarvis / Termux bridge"': '"Запустить мост Jarvis / Termux"',
         '"Ready"': '"Готов"',
