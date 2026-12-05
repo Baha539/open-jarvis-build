@@ -1249,6 +1249,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/jarvis_functional_ui.py
+      - name: Apply Jarvis monitor, phone wizard, Russian voice and local command router
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/jarvis_monitor_autonomy_voice.py
       - name: Inspect generated AgentCore Kotlin source
         shell: bash
         run: |
