@@ -3534,7 +3534,7 @@ old_sig = """    onStartVoice: () -> Unit,
 new_sig = """    onStartVoice: () -> Unit,
     assistantActive: Boolean,
     onAnalyzeImage: (Uri) -> Unit,"""
-if s.count(old_sig) != 1: raise SystemExit("DashboardScreen voice state parameter anchor mismatch")
+if s.count(old_sig) != 2: raise SystemExit("DashboardScreen voice state parameter anchor mismatch: " + str(s.count(old_sig)))
 s = s.replace(old_sig, new_sig, 1)
 old_call = """                onStartVoice = onStartVoice,
                 onAnalyzeImage = onAnalyzeImage,"""
