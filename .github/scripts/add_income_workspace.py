@@ -522,20 +522,34 @@ if manifest.exists():
     query_block = """    <queries>
         <package android:name="app.phantom" />
         <package android:name="com.solflare.mobile" />
-        <package android:name="com.wallet.crypto.trustapp" />
-        <package android:name="exodusmovement.exodus" />
+        <package android:name="com.trustwallet.app" />
+        <package android:name="com.exodusmovement.exodus" />
     </queries>
 """
-    if "<queries>" not in manifest_text:
-        manifest_text = manifest_text.replace("<manifest", "<manifest", 1)
+    required_packages = (
+        "app.phantom",
+        "com.solflare.mobile",
+        "com.trustwallet.app",
+        "com.exodusmovement.exodus",
+    )
+    if "<queries" not in manifest_text:
         close = manifest_text.find(">")
-        if close < 0:
+        if close < 0 or not manifest_text.startswith("<manifest"):
             raise SystemExit("AndroidManifest opening tag malformed")
         manifest_text = manifest_text[:close + 1] + "\\n" + query_block + manifest_text[close + 1:]
-        manifest.write_text(manifest_text)
-    elif "app.phantom" not in manifest_text:
-        manifest_text = manifest_text.replace("<queries>", query_block.rstrip(), 1)
-        manifest.write_text(manifest_text)
+    else:
+        query_start = manifest_text.find("<queries")
+        query_open_end = manifest_text.find(">", query_start)
+        query_close = manifest_text.find("</queries>", query_open_end)
+        if query_open_end < 0 or query_close < 0:
+            raise SystemExit("AndroidManifest queries block is malformed")
+        existing_block = manifest_text[query_start:query_close]
+        missing = [pkg for pkg in required_packages if f'android:name="{pkg}"' not in existing_block]
+        if missing:
+            additions = "".join(f'        <package android:name="{pkg}" />\\n' for pkg in missing)
+            manifest_text = manifest_text[:query_close] + additions + manifest_text[query_close:]
+    manifest.write_text(manifest_text)
+
 print("WALLET_SELECTION=EXISTING_INSTALLED_APPS")
 
 print("PAYMENT_ROUTING=OWNER_SELECTS_PER_ORDER")
