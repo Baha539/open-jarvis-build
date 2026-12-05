@@ -3093,14 +3093,18 @@ print("QWEN3_SECONDARY_PROVIDER_ENCRYPTED_AND_AUTOMATIC_FALLBACK_CONNECTED")
 p = Path("source/app/src/main/java/com/openjarvis/intelligence/TaskRouter.kt")
 s = p.read_text()
 if "import java.util.Locale" not in s:
-    marker = "import kotlinx.coroutines.withContext\n"
-    if s.count(marker) != 1:
-        raise SystemExit("TaskRouter Locale import anchor mismatch")
-    s = s.replace(marker, marker + "import java.util.Locale\n", 1)
+    package_line = "package com.openjarvis.intelligence\\n"
+    if s.count(package_line) != 1:
+        raise SystemExit("TaskRouter package declaration anchor mismatch")
+    s = s.replace(package_line, package_line + "\\nimport java.util.Locale\\n", 1)
 old = 'String.format("%.2f", topApp?.score ?: 0f)'
 new = 'String.format(Locale.ROOT, "%.2f", topApp?.score ?: 0f)'
-if s.count(old) != 1:
-    raise SystemExit("TaskRouter score-format anchor mismatch")
-p.write_text(s.replace(old, new, 1))
+if old in s:
+    if s.count(old) != 1:
+        raise SystemExit("TaskRouter score-format anchor mismatch")
+    s = s.replace(old, new, 1)
+elif new not in s:
+    raise SystemExit("TaskRouter score-format source anchor missing")
+p.write_text(s.replace(old, new, 1) if old in s else s)
 print("LINT_DEFAULT_LOCALE_FIXED")
 
