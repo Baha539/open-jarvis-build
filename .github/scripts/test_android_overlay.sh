@@ -248,3 +248,28 @@ if grep -Eq 'FATAL EXCEPTION|ANR in com.openjarvis' "$GITHUB_WORKSPACE/startup-l
 fi
 adb shell pidof com.openjarvis
 echo ANDROID_OVERLAY_AND_COMMAND_SUBMISSION_TEST_PASSED
+
+
+# The previous smoke test exercised only the debug APK. Verify the exact signed
+# release artifact that is distributed to owners on the same API 36 emulator.
+RELEASE_APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/release/open-jarvis.apk"
+test -s "$RELEASE_APK" || { echo "SIGNED_RELEASE_APK_MISSING" >&2; exit 1; }
+echo "=== SIGNED RELEASE APK METADATA ==="
+"$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RELEASE_APK" | head -n 8
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RELEASE_APK"
+adb uninstall com.openjarvis || true
+echo "=== INSTALL EXACT SIGNED RELEASE APK ON API 36 ==="
+if ! adb install "$RELEASE_APK"; then
+  echo "SIGNED_RELEASE_INSTALL_FAILED_ON_API_36" >&2
+  exit 1
+fi
+adb shell am start -n com.openjarvis/.ui.MainActivity
+sleep 5
+RELEASE_PID="$(adb shell pidof com.openjarvis | tr -d '\\r')"
+if [ -z "$RELEASE_PID" ]; then
+  adb logcat -d -t 5000 > "$GITHUB_WORKSPACE/release-startup-logcat.txt"
+  echo "SIGNED_RELEASE_INSTALLED_BUT_DID_NOT_START" >&2
+  grep -E "FATAL EXCEPTION|AndroidRuntime|com.openjarvis" "$GITHUB_WORKSPACE/release-startup-logcat.txt" | tail -n 100 || true
+  exit 1
+fi
+echo "SIGNED_RELEASE_INSTALL_AND_LAUNCH_PASSED PID=$RELEASE_PID"
