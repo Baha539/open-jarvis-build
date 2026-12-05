@@ -200,12 +200,14 @@ p=root/"ui/settings/SettingsScreen.kt"; s=p.read_text()
 for imp in [
 'import android.content.ComponentName','import android.content.Intent','import android.provider.Settings',
 'import androidx.compose.ui.platform.LocalContext','import kotlinx.coroutines.launch',
-'import com.openjarvis.accessibility.JarvisAccessibilityService']:
+'import com.openjarvis.accessibility.JarvisAccessibilityService','import com.openjarvis.voice.VoiceManager','import com.openjarvis.voice.STTMode']:
     if imp not in s: s=s.replace("package com.openjarvis.ui.settings\n","package com.openjarvis.ui.settings\n\n"+imp+"\n",1)
-s=s.replace('''    var sttMode by remember { mutableStateOf("Push to Talk") }
+s=s.replace('''    var sttMode by remember { mutableStateOf(if (voiceManager.getSTTMode() == STTMode.AUTO_VAD) "Auto (VAD)" else "Push to Talk") }
     
     LaunchedEffect(selectedProvider)''','''    var sttMode by remember { mutableStateOf("Push to Talk") }
     val context = LocalContext.current
+    val voiceManager = remember(context) { VoiceManager(context) }
+    DisposableEffect(voiceManager) { onDispose { voiceManager.release() } }
     val accessibilityComponent = ComponentName(context, JarvisAccessibilityService::class.java)
     val enabledServices = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
     val accessibilityGranted = enabledServices.split(':').any { it.equals(accessibilityComponent.flattenToString(), ignoreCase = true) }
