@@ -426,6 +426,90 @@ for rule in payment_trade_rules:
         prompt = prompt.rstrip() + "\n" + rule + "\n"
 agent_text = agent_text[:triple_start + 3] + prompt + agent_text[triple_end:]
 agent.write_text(agent_text)
+
+# Wallet selection is based on the owner's existing installed/connected wallet or terminal.
+# Jarvis must not demand a newly created wallet or move funds to a different wallet.
+wallet_rules = [
+    "- EXISTING WALLET SELECTION: Before any wallet or memecoin trade task, ask which EXISTING wallet or trading terminal the owner wants to use. Offer only apps/accounts that are actually installed or visibly connected on the device; include Axiom (Solana trading terminal) when available, plus installed wallet apps such as Phantom or Solflare. Never require creation of a new wallet or transfer of funds to a new address.",
+    "- WALLET BALANCE: After the owner selects a wallet, inspect its visible public balance and selected network through the official app/connected interface. Report wallet address in shortened form, native-token balance, token balances and timestamp/source. Do not guess balances or claim access if the wallet is not connected. Read-only balance inspection does not require a new wallet.",
+    "- EXISTING WALLET TRADING: Use the selected terminal/wallet's supported official connection and native transaction approval flow. Do not export private keys, seed phrases, session secrets or signing material. The owner approves each transaction in the wallet with the exact asset, contract, side, amount, network, slippage and fee shown.",
+    "- AXIOM SUPPORT: If Axiom is installed or can be opened through its official site/app, treat it as a trading interface, not as a new wallet. Ask which already-connected wallet inside Axiom to use; inspect the selected wallet/account and balances before preparing an order. If Axiom is unavailable or does not expose the requested action, say so and offer installed wallet/terminal choices rather than pretending.",
+    "- MULTIPLE WALLETS: Keep the selected wallet explicit per trading session; never silently switch wallets, networks or accounts. Before signing, re-check the active wallet address and network against the owner's selection.",
+    "- LIVE MEMECOIN ORDER: Prepare the exact swap/order preview from the selected terminal, including contract address, input/output, price impact, liquidity, slippage, network and fees. Submit only after the owner confirms that exact preview and the selected wallet itself confirms the signature. Verify the resulting transaction on-chain before recording a fill."
+]
+agent = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+agent_text = agent.read_text()
+prompt_marker = "private val systemPrompt"
+prompt_start = agent_text.find(prompt_marker)
+triple_start = agent_text.find('"""', prompt_start)
+triple_end = agent_text.find('"""', triple_start + 3)
+if prompt_start < 0 or triple_start < 0 or triple_end < 0:
+    raise SystemExit("AgentCore prompt anchor missing for wallet selection")
+prompt = agent_text[triple_start + 3:triple_end]
+for rule in wallet_rules:
+    if rule not in prompt:
+        prompt = prompt.rstrip() + "\n" + rule + "\n"
+agent_text = agent_text[:triple_start + 3] + prompt + agent_text[triple_end:]
+agent.write_text(agent_text)
+
+wallet_file = Path("source/app/src/main/java/com/openjarvis/income/WalletSelection.kt")
+wallet_file.write_text("""package com.openjarvis.income
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class WalletOption(
+    val id: String,
+    val displayName: String,
+    val packageName: String? = null,
+    val kind: String,
+    val network: String? = null,
+    val publicAddress: String? = null,
+    val selectedAtEpochMs: Long = 0L
+)
+
+/** Remembers the owner's explicit choice among existing apps/accounts; never creates/imports wallets. */
+class WalletSelection(context: Context) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("jarvis_wallet_selection", Context.MODE_PRIVATE)
+
+    fun discoverInstalledWalletApps(): List<WalletOption> {
+        val candidates = listOf(
+            "app.phantom" to "Phantom",
+            "com.solflare.mobile" to "Solflare",
+            "com.trustwallet.app" to "Trust Wallet",
+            "com.exodusmovement.exodus" to "Exodus"
+        )
+        val pm = app.packageManager
+        return candidates.mapNotNull { (pkg, label) ->
+            val installed = try {
+                pm.getApplicationInfo(pkg, 0)
+                true
+            } catch (_: PackageManager.NameNotFoundException) { false }
+            if (installed) WalletOption(pkg, label, pkg, "wallet_app") else null
+        }
+    }
+
+    fun saveOwnerSelection(option: WalletOption) {
+        prefs.edit().putString("selected_wallet", JSONObject().apply {
+            put("id", option.id); put("displayName", option.displayName)
+            put("packageName", option.packageName); put("kind", option.kind)
+            put("network", option.network); put("publicAddress", option.publicAddress)
+            put("selectedAtEpochMs", System.currentTimeMillis())
+        }.toString()).apply()
+    }
+
+    fun selected(): JSONObject? = try {
+        prefs.getString("selected_wallet", null)?.let(::JSONObject)
+    } catch (_: Exception) { null }
+
+    fun clearSelection() { prefs.edit().remove("selected_wallet").apply() }
+}
+""")
+
 print("PAYMENT_ROUTING=OWNER_SELECTS_PER_ORDER")
 print("LIVE_TRADE_POLICY=FAIL_CLOSED_APPROVAL_GATED")
 print("LIVE_TRADE_EXECUTOR=SECURE_ADAPTER_CONTRACT_ADDED")
