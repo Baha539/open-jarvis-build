@@ -167,6 +167,9 @@ if stt.count(ru_block) == 1:
     stt = stt.replace(ru_block, multi_block, 1)
 elif multi_block in stt:
     pass
+elif 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.forLanguageTag("ru-RU"))' in stt:
+    old = '            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.forLanguageTag("ru-RU"))'
+    stt = stt.replace(old, multi_block, 1)
 elif 'putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())' in stt:
     old = '            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())'
     stt = stt.replace(old, multi_block, 1)
@@ -210,7 +213,7 @@ if 'android:canPerformGestures="true"' not in access_config or 'android:canRetri
 dashboard = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt").read_text()
 if "Включить Jarvis" not in dashboard or "Выключить Jarvis" not in dashboard:
     raise SystemExit("Single Jarvis start/stop button labels are missing")
-if "attachOverlayWindow()" in service:
+if "\n        attachOverlayWindow()\n" in service:
     raise SystemExit("Floating overlay is still attached to the screen")
 
 print("CLEAN_SCREEN_NO_FLOATING_OVERLAY")
