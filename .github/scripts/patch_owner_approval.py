@@ -146,15 +146,24 @@ class OverlayService : Service() {
                     is AgentState.Done -> {
                         statusText?.text = state.result
                         commandInput?.isEnabled = true
+                        voiceManager.speakAndThen(state.result) {
+                            if (isRunning && voiceManager.isVoiceEnabled()) voiceManager.startListening()
+                        }
                     }
                     is AgentState.Error -> {
                         statusText?.text = state.message
                         commandInput?.isEnabled = true
+                        voiceManager.speakAndThen(state.message) {
+                            if (isRunning && voiceManager.isVoiceEnabled()) voiceManager.startListening()
+                        }
                     }
                     is AgentState.AwaitingConfirmation -> {
                         statusText?.text = "Waiting for your approval"
                         commandInput?.isEnabled = false
                         showConfirmation(state.message)
+                        voiceManager.speakAndThen(state.message) {
+                            if (isRunning && voiceManager.isVoiceEnabled()) voiceManager.startListening()
+                        }
                     }
                 }
             }
@@ -590,16 +599,14 @@ svc = once(svc,
                             current is AgentState.AwaitingConfirmation && command in setOf("нет", "не надо", "отмена", "отменяю", "стоп") ->
                                 agentCore.confirmPendingTask(false)
                             current is AgentState.AwaitingConfirmation ->
-                                voiceManager.speak("Ответь да или нет")
+                                voiceManager.speakAndThen("Скажите да для подтверждения или нет для отмены") {
+                                    if (isRunning && voiceManager.isVoiceEnabled()) voiceManager.startListening()
+                                }
                             current is AgentState.Running && command in setOf("стоп", "остановись", "отмени", "нет") ->
                                 agentCore.stopCurrentTask()
                             spoken.isNotBlank() -> executeCommand(spoken)
                         }
                         voiceManager.resetState()
-                        serviceScope.launch {
-                            delay(900)
-                            if (isRunning && voiceManager.isVoiceEnabled()) voiceManager.startListening()
-                        }
                     }
                     is VoiceManager.VoiceState.Error -> {
                         val message = voiceState.message
