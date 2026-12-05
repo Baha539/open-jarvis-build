@@ -382,7 +382,8 @@ if "override fun onResume()" not in s:
 '''    override fun onResume() {
         super.onResume()
         permissionRefresh++
-        if (Settings.canDrawOverlays(this) && isAccessibilityServiceEnabled()) {
+        if (Settings.canDrawOverlays(this) && isAccessibilityServiceEnabled() &&
+            getSharedPreferences("jarvis_runtime", MODE_PRIVATE).getBoolean("enabled", false)) {
             OverlayService.start(this)
         }
     }
