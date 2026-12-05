@@ -6,8 +6,8 @@ s = dashboard_path.read_text()
 
 call = "            HeroSection(isSystemActive = isSystemActive)"
 replacement = """            JarvisHeroSection(
-                isActive = assistantActive,
-                onVoiceClick = onStartVoice
+                isActive = isSystemActive,
+                onVoiceClick = onStartOverlay
             )"""
 if s.count(call) == 1:
     s = s.replace(call, replacement, 1)
@@ -111,7 +111,7 @@ private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit) {
             shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF075A9D), contentColor = Color.White)
         ) {
-            Text(if (isActive) "◉  ВЫКЛЮЧИТЬ JARVIS" else "🎙  АКТИВИРОВАТЬ JARVIS", fontSize = 13.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+            Text("🎙  ОТКРЫТЬ ГОЛОСОВОЙ РЕЖИМ", fontSize = 13.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(9.dp))
         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ  •  ИНТЕЛЛЕКТУАЛЬНЫЙ ПОМОЩНИК", color = VoidColor.TextDisabled, fontSize = 8.sp, letterSpacing = 1.sp)
@@ -129,21 +129,17 @@ settings_path = Path("source/app/src/main/java/com/openjarvis/ui/settings/Settin
 s = settings_path.read_text()
 if "import androidx.compose.ui.graphics.Brush" not in s:
     s = s.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.Brush\n", 1)
-anchor_candidates = [
-    '                SectionLabel("AI PROVIDER")',
-    '                SectionLabel("ПОДКЛЮЧЕНИЕ ИИ")',
-    '                SectionLabel("МОДЕЛЬ ИИ")',
-]
 intro_call = """                SettingsHeroCard()
                 
                 Spacer(modifier = Modifier.height(22.dp))
                 
                 SectionLabel("ПОДКЛЮЧЕНИЕ ИИ")"""
-matches = [a for a in anchor_candidates if s.count(a) == 1]
-if len(matches) == 1:
-    s = s.replace(matches[0], intro_call, 1)
-elif "SettingsHeroCard()" not in s:
-    raise SystemExit("Settings intro insertion anchor mismatch: " + repr([(a, s.count(a)) for a in anchor_candidates]))
+if "SettingsHeroCard()" not in s:
+    # Match the first section header even if an earlier patch localized its label.
+    match = re.search(r'(?m)^(?P<indent>[ \\t]*)SectionLabel\\("[^"]+"\\)', s)
+    if not match:
+        raise SystemExit("Settings intro insertion anchor mismatch: no SectionLabel call")
+    s = s[:match.start()] + intro_call.replace("                ", match.group("indent")) + s[match.end():]
 
 settings_hero = r'''@Composable
 private fun SettingsHeroCard() {
