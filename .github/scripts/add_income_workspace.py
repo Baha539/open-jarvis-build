@@ -530,7 +530,7 @@ if manifest.exists():
         manifest_text = manifest_text[:close + 1] + "\\n" + query_block + manifest_text[close + 1:]
         manifest.write_text(manifest_text)
     elif "app.phantom" not in manifest_text:
-        manifest_text = manifest_text.replace("<queries>", "<queries>\\n        <package android:name=\\"app.phantom\\" />\\n        <package android:name=\\"com.solflare.mobile\\" />\\n        <package android:name=\\"com.wallet.crypto.trustapp\\" />\\n        <package android:name=\\"exodusmovement.exodus\\" />", 1)
+        manifest_text = manifest_text.replace("<queries>", query_block.rstrip(), 1)
         manifest.write_text(manifest_text)
 print("WALLET_SELECTION=EXISTING_INSTALLED_APPS")
 
