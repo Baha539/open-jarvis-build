@@ -75,15 +75,6 @@ jobs:
 
           p = Path("app/build.gradle")
           s = p.read_text()
-          # Keep Android package versionName/versionCode synchronized with workflow builds.
-          version_code_old = "        versionCode 1"
-          version_name_old = '        versionName "1.0.0"'
-          if s.count(version_code_old) != 1 or s.count(version_name_old) != 1:
-              raise SystemExit("app/build.gradle: version anchors missing or ambiguous")
-          s = s.replace(version_code_old,
-                        '        versionCode (project.findProperty("JARVIS_VERSION_CODE") ?: "1").toString().toInteger()', 1)
-          s = s.replace(version_name_old,
-                        '        versionName "1.0.${project.findProperty(\'JARVIS_VERSION_CODE\') ?: \'0\'}"', 1)
           # RequiresApi is referenced by the Android Lint quick-fix in the accessibility service.
           # Declare the annotation artifact directly instead of relying on transitive dependencies.
           annotation_old = "implementation 'androidx.annotation:annotation:1.9.1'"
@@ -1711,12 +1702,13 @@ jobs:
             echo "JARVIS_SIGNING_MODE=ephemeral" >> "$GITHUB_ENV"
             echo "EPHEMERAL_SIGNING_KEY_CREATED_ON_GITHUB_RUNNER"
           fi
-          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleDebug
+          PREVIOUS_VERSION="$((GITHUB_RUN_NUMBER - 1))"
+          NEXT_VERSION="$GITHUB_RUN_NUMBER"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$PREVIOUS_VERSION" assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/previous-debug.apk"
-          NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleDebug
           # Build prior and next signed Release APKs with the same persistent key.
-          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleRelease
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$PREVIOUS_VERSION" assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/previous-release.apk"
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
       - name: Build permanently signed release when signing secrets are configured
@@ -1732,7 +1724,7 @@ jobs:
             echo "APK_SIGNING_KEY_NOT_AVAILABLE"
             exit 1
           fi
-          NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
+          NEXT_VERSION="$GITHUB_RUN_NUMBER"
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
