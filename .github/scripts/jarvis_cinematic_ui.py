@@ -405,8 +405,8 @@ if old_speak in s:
 elif new_speak not in s:
     raise SystemExit("SettingsScreen speak-results state anchor mismatch")
 
-old_rate = "var speechRate by remember { mutableStateOf(1.05f) }"
-new_rate = "var speechRate by remember(voiceSettingsManager) { mutableStateOf(voiceSettingsManager.getSpeechRate()) }"
+old_rate = "var speechRate by remember { mutableFloatStateOf(1.05f) }"
+new_rate = "var speechRate by remember(voiceSettingsManager) { mutableFloatStateOf(voiceSettingsManager.getSpeechRate()) }"
 if old_rate in s:
     s = s.replace(old_rate, new_rate, 1)
 elif new_rate not in s:
