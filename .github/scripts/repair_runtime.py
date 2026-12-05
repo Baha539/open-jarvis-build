@@ -3204,13 +3204,13 @@ p.write_text(s)
 
 p = Path("source/app/src/main/java/com/openjarvis/ui/MainActivity.kt")
 s = p.read_text()
-callback_pattern = re.compile(r'(?m)^(\\s*)onStartVoice = \\{ requestVoicePermission\\(\\) \\},\\n\\1agentState = agentState,')
+callback_pattern = re.compile(r'(?m)^(\s*)onStartVoice = \{ requestVoicePermission\(\) \},\n\1agentState = agentState,')
 def add_attachment_callbacks(match):
     indent = match.group(1)
     return (
-        indent + "onStartVoice = { requestVoicePermission() },\\n" +
-        indent + "onAnalyzeImage = { agentCore.analyzeImage(it) },\\n" +
-        indent + "onReadDocument = { agentCore.readDocument(it) },\\n" +
+        indent + "onStartVoice = { requestVoicePermission() },\n" +
+        indent + "onAnalyzeImage = { agentCore.analyzeImage(it) },\n" +
+        indent + "onReadDocument = { agentCore.readDocument(it) },\n" +
         indent + "agentState = agentState,"
     )
 s, count = callback_pattern.subn(add_attachment_callbacks, s, count=1)
