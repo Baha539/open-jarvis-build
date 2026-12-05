@@ -33,7 +33,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses
           set -o pipefail
-          "$SDKMANAGER" "platform-tools" "platforms;android-37" "build-tools;36.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
@@ -76,8 +76,8 @@ jobs:
           s = p.read_text()
           replacements = [
               ("id 'org.jetbrains.kotlin.plugin.serialization' version '1.9.20'", "id 'org.jetbrains.kotlin.plugin.serialization' version '2.5.0'\n    id 'org.jetbrains.kotlin.plugin.compose'"),
-              ("    compileSdk 34", "    compileSdk 37"),
-              ("        targetSdk 34", "        targetSdk 37"),
+              ("    compileSdk 34", "    compileSdk 36"),
+              ("        targetSdk 34", "        targetSdk 36"),
               ("    composeOptions {\n        kotlinCompilerExtensionVersion '1.5.5'\n    }\n", ""),
               ("androidx.compose.material:material:1.5.4", "androidx.compose.material:material:1.13.1"),
               ("androidx.activity:activity-compose:1.8.2", "androidx.activity:activity-compose:1.13.0"),
@@ -111,9 +111,9 @@ jobs:
           if "android.builtInKotlin=false" not in s:
               s += "\nandroid.builtInKotlin=false\n"
           p.write_text(s)
-          print("TOOLCHAIN: AGP 9.4.0 / Gradle 9.6.0 / Kotlin 2.5.0 / KSP 2.3.14 / SDK 37")
+          print("TOOLCHAIN: AGP 9.4.0 / Gradle 9.6.0 / Kotlin 2.5.0 / KSP 2.3.14 / SDK 36")
           print("DEPENDENCIES: all 19 lint-reported dependencies updated to lint-recommended stable versions")
-          print("TARGET SDK: 37")
+          print("TARGET SDK: 36")
           PY
       - name: Patch Kotlin compilation errors
         shell: bash
@@ -1115,6 +1115,83 @@ jobs:
               s = s.replace(old, new)
           p.write_text(s)
           print("EXECUTION RESULT AND RUSSIAN UI PATCHES APPLIED")
+          PY
+      - name: Add GPT-preserving local model failover
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt")
+          s = p.read_text()
+          class_anchor = "class UniversalAdapter(private val context: Context) {"
+          if s.count(class_anchor) != 1:
+              raise SystemExit("UniversalAdapter class anchor mismatch")
+          if "lastExecutionProviderName" not in s:
+              s = s.replace(class_anchor, class_anchor + "\n    @Volatile private var lastExecutionProviderName: String = \"\"\n", 1)
+
+          old = """    suspend fun complete(
+              systemPrompt: String,
+              userMessage: String
+          ): Result<String> = getActiveProvider().complete(systemPrompt, userMessage)"""
+          new = """    suspend fun complete(
+              systemPrompt: String,
+              userMessage: String
+          ): Result<String> {
+              val primary = getActiveProvider()
+              lastExecutionProviderName = primary.name
+              val primaryResult = primary.complete(systemPrompt, userMessage)
+              if (primaryResult.isSuccess) return primaryResult
+
+              val failure = primaryResult.exceptionOrNull() ?: return primaryResult
+              val message = failure.message.orEmpty()
+              val retryable = listOf(
+                  "429", "500", "502", "503", "504",
+                  "timeout", "timed out", "unable to resolve",
+                  "network", "connection"
+              ).any { message.contains(it, ignoreCase = true) }
+
+              // Keep the configured cloud provider (including GPT) as primary.
+              // Use a local model only when it is already downloaded AND loaded.
+              // Never silently switch providers for authentication or policy errors.
+              if (!retryable || primary is LlamaProvider || !isLocalModelLoaded()) {
+                  return primaryResult
+              }
+
+              return try {
+                  val manager = getModelManager(context)
+                  val tier = manager.getDownloadedTier() ?: return primaryResult
+                  val fallback = LlamaProvider(manager.getModelPath(tier), tier.displayName)
+                  val fallbackResult = fallback.complete(systemPrompt, userMessage)
+                  if (fallbackResult.isSuccess) {
+                      lastExecutionProviderName = fallback.name
+                  }
+                  fallbackResult
+              } catch (_: Exception) {
+                  primaryResult
+              }
+          }
+
+          fun getLastExecutionProviderName(): String =
+              lastExecutionProviderName.ifBlank { getProviderName() }"""
+          if s.count(old) != 1:
+              raise SystemExit(f"UniversalAdapter complete anchor mismatch: {s.count(old)}")
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+
+          p = Path("app/src/main/java/com/openjarvis/agent/AgentCore.kt")
+          s = p.read_text()
+          old = 'provider = universalAdapter.getProviderName(),'
+          new = 'provider = universalAdapter.getLastExecutionProviderName(),'
+          if s.count(old) != 1:
+              raise SystemExit(f"AgentCore provider accounting anchor mismatch: {s.count(old)}")
+          p.write_text(s.replace(old, new, 1))
+          print("GPT_PRIMARY_PRESERVED=YES")
+          print("LOCAL_FALLBACK=ONLY_IF_DOWNLOADED_AND_ALREADY_LOADED")
+          print("FALLBACK_TRIGGERS=RATE_LIMIT_OR_TRANSIENT_NETWORK/SERVER_FAILURE")
+          print("AUTHENTICATION_ERRORS=NEVER_BYPASSED")
           PY
       - name: Inspect generated AgentCore Kotlin source
         shell: bash
