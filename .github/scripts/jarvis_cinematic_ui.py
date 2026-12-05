@@ -1,0 +1,161 @@
+from pathlib import Path
+import re
+
+dashboard_path = Path("source/app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt")
+s = dashboard_path.read_text()
+
+call = "            HeroSection(isSystemActive = isSystemActive)"
+replacement = """            JarvisHeroSection(
+                isActive = assistantActive,
+                onVoiceClick = onStartVoice
+            )"""
+if s.count(call) == 1:
+    s = s.replace(call, replacement, 1)
+elif replacement not in s:
+    raise SystemExit("Dashboard hero insertion anchor mismatch")
+
+hero = r'''@Composable
+private fun JarvisHeroSection(isActive: Boolean, onVoiceClick: () -> Unit) {
+    val pulse = rememberInfiniteTransition(label = "jarvis_core")
+    val glow by pulse.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "core_glow"
+    )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("J.A.R.V.I.S.", color = VoidColor.Cyan, fontSize = 11.sp, letterSpacing = 4.sp, fontWeight = FontWeight.Bold)
+                Text("ПЕРСОНАЛЬНЫЙ ИИ-АССИСТЕНТ", color = VoidColor.TextDisabled, fontSize = 9.sp, letterSpacing = 1.5.sp)
+            }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (isActive) VoidColor.Green.copy(alpha = 0.12f) else VoidColor.Void800,
+                border = BorderStroke(1.dp, if (isActive) VoidColor.Green.copy(alpha = 0.55f) else VoidColor.BorderSubtle)
+            ) {
+                Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("●", color = if (isActive) VoidColor.Green else VoidColor.TextDisabled, fontSize = 9.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isActive) "АКТИВЕН" else "ОЖИДАЕТ", color = if (isActive) VoidColor.Green else VoidColor.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth().height(270.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val c = Offset(size.width / 2f, size.height * 0.52f)
+                val radius = size.minDimension * 0.37f
+                drawCircle(Color(0xFF00BFFF).copy(alpha = 0.06f), radius * 1.18f, c)
+                drawCircle(Color(0xFF00BFFF).copy(alpha = 0.14f * glow), radius, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+                drawCircle(Color(0xFF267DFF).copy(alpha = 0.32f), radius * 0.82f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                drawCircle(Color(0xFF00D8FF).copy(alpha = 0.38f * glow), radius * 0.62f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                val headW = radius * 0.76f
+                val headH = radius * 0.88f
+                val headTop = Offset(c.x - headW / 2f, c.y - headH * 0.78f)
+                drawRoundRect(Color(0xFF102C4D), headTop, androidx.compose.ui.geometry.Size(headW, headH), androidx.compose.ui.geometry.CornerRadius(28.dp.toPx()))
+                drawRoundRect(Color(0xFF38BFFF).copy(alpha = 0.72f), headTop, androidx.compose.ui.geometry.Size(headW, headH), androidx.compose.ui.geometry.CornerRadius(28.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+                drawRoundRect(Color(0xFF050E1B), Offset(headTop.x + headW * 0.10f, headTop.y + headH * 0.40f), androidx.compose.ui.geometry.Size(headW * 0.80f, headH * 0.24f), androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()))
+                drawCircle(Color(0xFF00D9FF).copy(alpha = glow), 5.dp.toPx(), Offset(c.x - headW * 0.22f, c.y - headH * 0.19f))
+                drawCircle(Color(0xFF00D9FF).copy(alpha = glow), 5.dp.toPx(), Offset(c.x + headW * 0.22f, c.y - headH * 0.19f))
+                drawRoundRect(Color(0xFF123B63), Offset(c.x - radius * 0.72f, c.y + headH * 0.20f), androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 0.82f), androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()))
+                drawRoundRect(Color(0xFF168DCE).copy(alpha = 0.72f), Offset(c.x - radius * 0.72f, c.y + headH * 0.20f), androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 0.82f), androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+                drawCircle(Color(0xFF00DFFF).copy(alpha = glow), radius * 0.16f, Offset(c.x, c.y + headH * 0.58f))
+            }
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Я НА СВЯЗИ", color = VoidColor.Cyan, fontSize = 10.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+                Text("Чем займёмся?", color = VoidColor.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Button(
+            onClick = onVoiceClick,
+            modifier = Modifier.fillMaxWidth().height(58.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF075A9D), contentColor = Color.White)
+        ) {
+            Text(if (isActive) "◉  ВЫКЛЮЧИТЬ JARVIS" else "🎙  АКТИВИРОВАТЬ JARVIS", fontSize = 13.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(9.dp))
+        Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ  •  ИНТЕЛЛЕКТУАЛЬНЫЙ ПОМОЩНИК", color = VoidColor.TextDisabled, fontSize = 8.sp, letterSpacing = 1.sp)
+    }
+}
+
+'''
+pattern = re.compile(r'(?ms)^@Composable\nprivate fun HeroSection\(isSystemActive: Boolean\) \{.*?(?=^@Composable\nprivate fun StatusBadge)', re.M)
+s, n = pattern.subn(lambda _: hero, s, count=1)
+if n != 1:
+    raise SystemExit("Original HeroSection block was not found exactly once")
+dashboard_path.write_text(s)
+
+settings_path = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
+s = settings_path.read_text()
+anchor = '                SectionLabel("AI PROVIDER")'
+intro_call = """                SettingsHeroCard()
+                
+                Spacer(modifier = Modifier.height(22.dp))
+                
+                SectionLabel("ПОДКЛЮЧЕНИЕ ИИ")"""
+if s.count(anchor) == 1:
+    s = s.replace(anchor, intro_call, 1)
+elif "SettingsHeroCard()" not in s:
+    raise SystemExit("Settings intro insertion anchor mismatch")
+s = s.replace('SectionLabel("VOICE")', 'SectionLabel("ГОЛОСОВОЕ УПРАВЛЕНИЕ")')
+s = s.replace('SectionLabel("PERMISSIONS")', 'SectionLabel("РАЗРЕШЕНИЯ ТЕЛЕФОНА")')
+s = s.replace('SectionLabel("ABOUT")', 'SectionLabel("О ПРИЛОЖЕНИИ")')
+s = s.replace('text = "Settings",', 'text = "Настройки Jarvis",', 1)
+
+settings_hero = r'''@Composable
+private fun SettingsHeroCard() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = VoidColor.Void900,
+        border = BorderStroke(1.dp, VoidColor.BorderGlow)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Brush.radialGradient(listOf(Color(0xFF087FC4), Color(0xFF071629)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("◈", color = Color(0xFF54D9FF), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("ЦЕНТР УПРАВЛЕНИЯ", color = VoidColor.Cyan, fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text("Настройте своего Jarvis", color = VoidColor.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Модель ИИ • голос • доступ к телефону", color = VoidColor.TextDisabled, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+'''
+if "private fun SettingsHeroCard()" not in s:
+    idx = s.find("@Composable\nprivate fun SettingsHeader")
+    if idx < 0:
+        raise SystemExit("SettingsHeader insertion anchor mismatch")
+    s = s[:idx] + settings_hero + s[idx:]
+settings_path.write_text(s)
+
+print("JARVIS_CINEMATIC_DASHBOARD_APPLIED")
+print("ANIMATED_ROBOT_CORE_AND_VOICE_CONTROL_APPLIED")
+print("SETTINGS_CINEMATIC_HEADER_AND_RUSSIAN_SECTIONS_APPLIED")
