@@ -1724,7 +1724,7 @@ jobs:
           grep -q "Verifies" "$RUNNER_TEMP/jarvis-apk-signature.txt"
           if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
             EXPECTED_CERT_SHA256="$(openssl pkcs12 -in "$JARVIS_KEYSTORE_PATH" -clcerts -nokeys -passin env:JARVIS_KEYSTORE_PASSWORD | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-            ACTUAL_CERT_SHA256="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/jarvis-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            ACTUAL_CERT_SHA256="$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/jarvis-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
             test -n "$EXPECTED_CERT_SHA256"
             test -n "$ACTUAL_CERT_SHA256"
             test "$EXPECTED_CERT_SHA256" = "$ACTUAL_CERT_SHA256"
