@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 ROOT = Path("source/app/src/main/java/com/openjarvis")
 service_path = ROOT / "ui/OverlayService.kt"
@@ -196,7 +197,7 @@ access = access_path.read_text()
 
 # Text labels are often child nodes of a clickable row/button. Walk upward to the
 # nearest clickable ancestor instead of requiring the text node itself to be clickable.
-click_pattern = re.compile(r'(?ms)^    private fun clickMatchingNode\\(node: AccessibilityNodeInfo, target: String\\): Boolean \\{.*?^    \\}\\n(?=\\n    fun typeText)')
+click_pattern = re.compile(r'(?ms)^    private fun clickMatchingNode\(node: AccessibilityNodeInfo, target: String\): Boolean \{.*?^    \}\n(?=\n    fun typeText)')
 click_replacement = '''    private fun clickMatchingNode(node: AccessibilityNodeInfo, target: String): Boolean {
         val nodeText = node.text?.toString()?.lowercase().orEmpty()
         val description = node.contentDescription?.toString()?.lowercase().orEmpty()
