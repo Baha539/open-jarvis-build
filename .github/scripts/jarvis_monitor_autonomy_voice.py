@@ -169,7 +169,7 @@ private fun JarvisMonitorPanels(
                     recentTasks.forEach { task ->
                         Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                             Text(task.command, color = Color(0xFFE8F7FF), fontSize = 12.sp, maxLines = 2)
-                            Text(task.result, color = Color(0xFF8EA8BD), fontSize = 10.sp, maxLines = 2)
+                            Text(task.result.orEmpty(), color = Color(0xFF8EA8BD), fontSize = 10.sp, maxLines = 2)
                         }
                         Divider(color = Color(0xFF1B4565))
                     }
