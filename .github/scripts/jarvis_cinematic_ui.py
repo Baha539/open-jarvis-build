@@ -206,8 +206,10 @@ new_listener = """                engine.setOnUtteranceProgressListener(object :
                         utteranceId?.let { completionCallbacks.remove(it)?.invoke() }
                     }
                 })"""
-if(tts.includes(old_listener)) tts=tts.replace(old_listener,new_listener);
-else if(!tts.includes("SpeechActivity.setSpeaking(true)")) throw new Error("TTS utterance listener anchor mismatch");
+if old_listener in tts:
+    tts = tts.replace(old_listener, new_listener, 1)
+elif "SpeechActivity.setSpeaking(true)" not in tts:
+    raise SystemExit("TTS utterance listener anchor mismatch")
 tts=once(tts,"private var speechRate = 0.96f","private var speechRate = 0.92f","cinematic TTS rate");
 tts=once(tts,"private var pitch = 0.98f","private var pitch = 0.86f","cinematic TTS pitch");
 tts=once(tts,"fun stop() { completionCallbacks.clear(); tts?.stop() }","fun stop() { completionCallbacks.clear(); tts?.stop(); SpeechActivity.setSpeaking(false) }","TTS stop state");
@@ -217,8 +219,10 @@ voiceManagerPath = Path("source/app/src/main/java/com/openjarvis/voice/VoiceMana
 vm = voiceManagerPath.read_text()
 oldRate = "fun getSpeechRate(): Float = prefs.getFloat(KEY_SPEECH_RATE, 1.05f)"
 newRate = "fun getSpeechRate(): Float = prefs.getFloat(KEY_SPEECH_RATE, 0.92f)"
-if(vm.includes(oldRate)) vm=vm.replace(oldRate,newRate);
-else if(!vm.includes(newRate)) throw new Error("VoiceManager default speech-rate anchor mismatch");
+if oldRate in vm:
+    vm = vm.replace(oldRate, newRate, 1)
+elif newRate not in vm:
+    raise SystemExit("VoiceManager default speech-rate anchor mismatch")
 voiceManagerPath.write_text(vm)
 
 settings_path = Path("source/app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt")
