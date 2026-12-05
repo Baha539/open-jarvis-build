@@ -3711,7 +3711,7 @@ if s.count(old_begin) != 1:
     raise SystemExit("MainActivity voice method restoration anchor mismatch")
 s = s.replace(old_begin, new_begin, 1)
 s = s.replace("if (granted) beginVoiceAssistant()", "if (granted) beginVoiceListening()", 1)
-destroy_pattern = re.compile(r'(?ms)^override fun onDestroy\\(\\) \\{\\n.*?^\\}\\n')
+destroy_pattern = re.compile(r'(?ms)^override fun onDestroy\(\) \{\n.*?^\}\n')
 s, destroy_count = destroy_pattern.subn("", s, count=1)
 if destroy_count != 1:
     raise SystemExit("MainActivity duplicate VoiceManager release block missing")
