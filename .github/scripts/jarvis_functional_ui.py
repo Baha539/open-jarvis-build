@@ -13,7 +13,6 @@ s=s.replace('''    var recentTasks by remember { mutableStateOf<List<TaskNode>>(
     var mostUsedApps by remember { mutableStateOf<List<AppNode>>(emptyList()) }
     var isSystemActive by remember { mutableStateOf(true) }''','''    var recentTasks by remember { mutableStateOf<List<TaskNode>>(emptyList()) }
     var mostUsedApps by remember { mutableStateOf<List<AppNode>>(emptyList()) }
-    var patternCount by remember { mutableIntStateOf(0) }
     var showTaskHistory by remember { mutableStateOf(false) }
     var historyFilter by remember { mutableStateOf("ALL") }
     var isSystemActive by remember { mutableStateOf(true) }''',1)
@@ -24,12 +23,11 @@ s=s.replace('''    LaunchedEffect(Unit) {
         while (true) {
             recentTasks = graphifyRepo.getRecentTasks(1000)
             mostUsedApps = graphifyRepo.getMostUsedApps(1000)
-            patternCount = graphifyRepo.getAllPatterns().size
             kotlinx.coroutines.delay(5000)
         }
     }''',1)
 s=s.replace('''            StatsRow(tasks = recentTasks, alpha = statsAlpha)''','''            StatsRow(
-                tasks = recentTasks, appCount = mostUsedApps.size, patternCount = patternCount,
+                tasks = recentTasks,
                 alpha = statsAlpha,
                 onTasksClick = { historyFilter = "ALL"; showTaskHistory = true },
                 onSuccessClick = { historyFilter = "SUCCESS"; showTaskHistory = true },
@@ -70,7 +68,7 @@ stats='''private fun taskOutcome(task: TaskNode): String {
 
 @Composable
 private fun StatsRow(
-    tasks: List<TaskNode>, appCount: Int, patternCount: Int, alpha: Float,
+    tasks: List<TaskNode>, alpha: Float,
     onTasksClick: () -> Unit, onSuccessClick: () -> Unit, onFailedClick: () -> Unit, onUnknownClick: () -> Unit
 ) {
     val ok = tasks.count { taskOutcome(it) == "SUCCESS" }
