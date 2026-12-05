@@ -530,6 +530,11 @@ class WalletSelection(context: Context) {
 terminal_file = Path("source/app/src/main/java/com/openjarvis/income/TerminalTrading.kt")
 terminal_file.write_text("""package com.openjarvis.income
 
+import android.content.Intent
+import android.net.Uri
+import com.openjarvis.accessibility.JarvisAccessibilityService
+import com.openjarvis.accessibility.ScreenReader
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 enum class TradingVenue(val id: String, val displayName: String, val hostHints: List<String>) {
@@ -573,6 +578,76 @@ interface TerminalUiPort {
     suspend fun tapVisibleControl(exactOrAccessibleLabel: String): Boolean
     suspend fun enterText(fieldLabel: String, value: String): Boolean
     suspend fun waitForWalletOrOrderResult(timeoutMs: Long): String?
+}
+
+/** Real Android accessibility bridge. It reads only public on-screen data and never wallet secrets. */
+class AndroidAccessibilityTerminalUiPort : TerminalUiPort {
+    private fun service() = JarvisAccessibilityService.instance
+    private fun reader() = service()?.let(::ScreenReader)
+
+    override suspend fun inspectSession(): TerminalSession? {
+        val service = service() ?: return null
+        val text = reader()?.extractAllText().orEmpty()
+        if (text.isBlank()) return null
+        val lower = text.lowercase(Locale.ROOT)
+        val venue = when {
+            lower.contains("axiom.trade") || lower.contains("axiom") -> TradingVenue.AXIOM
+            lower.contains("pump.fun") || lower.contains("pumpfun") -> TradingVenue.PUMP_FUN
+            else -> return null
+        }
+        val address = Regex("\\b[1-9A-HJ-NP-Za-km-z]{32,44}\\b").find(text)?.value
+        val network = if (lower.contains("solana") || lower.contains("sol")) "solana" else "unknown"
+        return TerminalSession(
+            venue = venue,
+            packageName = service.rootInActiveWindow?.packageName?.toString(),
+            pageUrl = venue.hostHints.first(),
+            walletPublicAddress = address,
+            network = network,
+            connected = address != null || lower.contains("connected")
+        )
+    }
+
+    override suspend fun openVenue(venue: TradingVenue): Boolean {
+        val service = service() ?: return false
+        val url = when (venue) {
+            TradingVenue.PUMP_FUN -> "https://pump.fun"
+            TradingVenue.AXIOM -> "https://axiom.trade"
+        }
+        return try {
+            service.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: Exception) { false }
+    }
+
+    override suspend fun readVisibleText(): String = reader()?.extractAllText().orEmpty()
+
+    override suspend fun tapVisibleControl(exactOrAccessibleLabel: String): Boolean =
+        service()?.tapByText(exactOrAccessibleLabel) ?: false
+
+    override suspend fun enterText(fieldLabel: String, value: String): Boolean {
+        val service = service() ?: return false
+        if (fieldLabel.isNotBlank() && !service.tapByText(fieldLabel)) return false
+        return service.typeText(value)
+    }
+
+    override suspend fun waitForWalletOrOrderResult(timeoutMs: Long): String? {
+        val start = System.currentTimeMillis()
+        var previous = ""
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            val service = service() ?: return null
+            val text = reader()?.extractAllText().orEmpty()
+            val pkg = service.rootInActiveWindow?.packageName?.toString().orEmpty()
+            val lower = text.lowercase(Locale.ROOT)
+            if (text != previous && (
+                pkg.contains("phantom", true) || pkg.contains("solflare", true) ||
+                lower.contains("transaction submitted") || lower.contains("transaction confirmed") ||
+                lower.contains("signature") || lower.contains("approve transaction")
+            )) return text
+            previous = text
+            delay(500)
+        }
+        return null
+    }
 }
 
 /** A venue adapter uses the terminal already open on the device, not a newly generated wallet. */
@@ -628,7 +703,7 @@ class AxiomTradingAdapter : AccessibilityVenueAdapter(TradingVenue.AXIOM)
 
 /** Routes a request only to an adapter that matches the already-open terminal session. */
 class TerminalTradingRouter(
-    private val port: TerminalUiPort,
+    private val port: TerminalUiPort = AndroidAccessibilityTerminalUiPort(),
     private val adapters: List<VenueTradingAdapter> = listOf(PumpFunTradingAdapter(), AxiomTradingAdapter())
 ) {
     suspend fun activeAdapter(): Pair<VenueTradingAdapter, TerminalSession>? {
