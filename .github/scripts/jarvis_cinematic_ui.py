@@ -213,7 +213,7 @@ elif "SpeechActivity.setSpeaking(true)" not in tts:
 tts=once(tts,"private var speechRate = 0.96f","private var speechRate = 0.92f","cinematic TTS rate");
 tts=once(tts,"private var pitch = 0.98f","private var pitch = 0.86f","cinematic TTS pitch");
 tts=once(tts,"fun stop() { completionCallbacks.clear(); tts?.stop() }","fun stop() { completionCallbacks.clear(); tts?.stop(); SpeechActivity.setSpeaking(false) }","TTS stop state");
-tts_path.writeText(tts)
+tts_path.write_text(tts)
 
 voiceManagerPath = Path("source/app/src/main/java/com/openjarvis/voice/VoiceManager.kt")
 vm = voiceManagerPath.read_text()
