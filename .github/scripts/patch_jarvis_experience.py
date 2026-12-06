@@ -252,9 +252,9 @@ access_path.write_text(access)
 # to the system clipboard + ACTION_PASTE and report false if neither works.
 for imp in ("import android.content.ClipData", "import android.content.ClipboardManager", "import android.content.Context"):
     if imp not in access:
-        access = access.replace("import android.accessibilityservice.AccessibilityService\\n",
-                                "import android.accessibilityservice.AccessibilityService\\n" + imp + "\\n", 1)
-type_pattern = re.compile(r'(?ms)^    fun typeText\\(text: String\\): Boolean \\{.*?^    \\}\\n(?=\\n    suspend fun tapAt)')
+        access = access.replace("import android.accessibilityservice.AccessibilityService\n",
+                                "import android.accessibilityservice.AccessibilityService\n" + imp + "\n", 1)
+type_pattern = re.compile(r'(?ms)^    fun typeText\(text: String\): Boolean \{.*?^    \}\n(?=\n    suspend fun tapAt)')
 type_replacement = '''    fun typeText(text: String): Boolean {
         if (text.isEmpty()) {
             val root = rootInActiveWindow ?: return false
