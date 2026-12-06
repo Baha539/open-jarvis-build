@@ -3062,7 +3062,7 @@ class ProviderFallbackChain(private val context: Context) {
     // the Android app and Termux share the device loopback, but a dead SSH process
     // leaves 127.0.0.1:8080 closed even while EC2:4040 remains healthy.
     private suspend fun ensureQwenTunnel(): Result<Unit> = runCatching {
-        val command = "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health 2>/dev/null | grep -Eq '^200$|^401
+        val command = "if curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health 2>/dev/null | grep -Eq '^(200|401)$'; then echo QWEN3_TUNNEL_READY; else curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-monitor-russian-autonomy-fix/scripts/setup-qwen3-termux.sh | bash; fi"
         val result = TermuxRunner.run(context, command, 120000L)
         if (result.errorCode != -1 || result.exitCode != 0 ||
             (!result.stdout.contains("QWEN3_TUNNEL_READY") && !result.stdout.contains("QWEN3_READY"))) {
@@ -3957,110 +3957,6 @@ if "Settings.ACTION_MANAGE_OVERLAY_PERMISSION" not in s or ".clickable(onClick =
 p.write_text(s)
 print("SETTINGS_ACCESSIBILITY_PERMISSION_ROW_CLICKABLE")
 print("SETTINGS_OVERLAY_PERMISSION_ROW_OPENS_APP_SPECIFIC_ANDROID_SETTINGS")
- && echo QWEN3_TUNNEL_READY || curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-monitor-russian-autonomy-fix/scripts/setup-qwen3-termux.sh | bash"
-        val result = TermuxRunner.run(context, command, 120000L)
-        if (result.errorCode != -1 || result.exitCode != 0 ||
-            (!result.stdout.contains("QWEN3_TUNNEL_READY") && !result.stdout.contains("QWEN3_READY"))) {
-            throw IllegalStateException(
-                (result.stderr + " " + result.stdout).trim().take(800)
-                    .ifBlank { "Termux could not restore the SSH tunnel to EC2:4040" }
-            )
-        }
-    }
-
-    private fun cooldownFor(error: Throwable): Long {
-        val message = generateSequence(error) { it.cause }
-            .joinToString(" ") { it.message.orEmpty() }.lowercase()
-        return when {
-            message.contains("401") || message.contains("unauthorized") || message.contains("invalid api key") -> 3_600_000L
-            message.contains("429") || message.contains("rate limit") || message.contains("quota") -> 60_000L
-            error is ConnectException || error is SocketTimeoutException ||
-                error is UnknownHostException || error is IOException ||
-                message.contains("failed to connect") || message.contains("connection refused") ||
-                message.contains("unable to resolve host") || message.contains("timeout") -> 60_000L
-            else -> 20_000L
-        }
-    }
-
-    private fun safeFailure(name: String, errors: List<Throwable>): IllegalStateException {
-        val messages = errors.joinToString(" ") { generateSequence(it) { cause -> cause.cause }.joinToString(" ") { cause -> cause.message.orEmpty() } }.lowercase()
-        val hint = when {
-            messages.contains("401") || messages.contains("unauthorized") || messages.contains("invalid api key") ->
-                "Проверь API-ключ выбранного провайдера в настройках."
-            messages.contains("429") || messages.contains("rate limit") || messages.contains("quota") ->
-                "У провайдера закончился лимит. Повтори позже или подключи резервную модель."
-            messages.contains("127.0.0.1:8080") || messages.contains("connection refused") ||
-                messages.contains("failed to connect") || messages.contains("unable to resolve host") ||
-                messages.contains("timeout") ->
-                "Не удалось восстановить соединение с Qwen3 автоматически. Проверь Termux, разрешение RUN_COMMAND, SSH-ключ Bot-Key.pem и доступность EC2."
-            else -> "Провайдер недоступен или вернул ошибку. Проверь соединение и настройки модели."
-        }
-        return IllegalStateException("$name: $hint")
-    }
-
-    suspend fun completeWithFallback(system: String, user: String): Result<String> {
-        val adapter = UniversalAdapter(context)
-        val primaryName = adapter.getProviderName()
-        val providers = buildList {
-            add(adapter.getActiveProvider() to primaryName)
-            val fallback = adapter.getFallbackProvider()
-            val fallbackName = adapter.getFallbackProviderName()
-            if (fallback != null && fallbackName.isNotBlank() && fallbackName != primaryName) {
-                add(fallback to fallbackName)
-            }
-        }
-        val errors = mutableListOf<Throwable>()
-        val now = System.currentTimeMillis()
-        for ((provider, name) in providers) {
-            val until = cooldownUntil[name] ?: 0L
-            if (now < until) continue
-            if (name == "Qwen 3 (EC2)") {
-                val tunnel = ensureQwenTunnel()
-                if (tunnel.isFailure) {
-                    val cause = tunnel.exceptionOrNull() ?: IllegalStateException("Qwen SSH tunnel unavailable")
-                    errors.add(cause)
-                    cooldownUntil[name] = System.currentTimeMillis() + 5_000L
-                    _notification.value = "Не удалось восстановить SSH-туннель к EC2: " +
-                        (cause.message ?: "проверь Termux и SSH-ключ")
-                    continue
-                }
-            }
-            val result = try { provider.complete(system, user) }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (error: Exception) { Result.failure(error) }
-            if (result.isSuccess) {
-                cooldownUntil.remove(name)
-                if (name != primaryName) _notification.value = "Резервная модель активна: $name"
-                return result
-            }
-            val error = ((result.exceptionOrNull() as? Throwable) ?: IllegalStateException("Unknown provider failure")) as Throwable
-            errors.add(error)
-            cooldownUntil[name] = System.currentTimeMillis() + cooldownFor(error)
-            _notification.value = if (name == primaryName) {
-                "Основная модель недоступна; проверяю резервную"
-            } else {
-                "Основная и резервная модели временно недоступны"
-            }
-        }
-        val unavailable = providers.any { (_, name) ->
-            (cooldownUntil[name] ?: 0L) > System.currentTimeMillis()
-        }
-        val detail = when {
-            providers.isEmpty() -> IllegalStateException("Не выбран провайдер. Открой настройки и подключи модель.")
-            errors.isNotEmpty() -> safeFailure(primaryName, errors)
-            unavailable -> IllegalStateException(
-                "Модели временно на паузе после ошибки подключения. Проверь сеть и повтори запрос через минуту."
-            )
-            else -> IllegalStateException(
-                "Основная модель и резервная модель не настроены. Jarvis может выполнять только встроенные локальные действия; для понимания произвольных команд нужна подключённая языковая модель."
-            )
-        }
-        return Result.failure(detail)
-    }
-
-    fun getNotification() = _notification
-}
-""")
 
 p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
