@@ -8,12 +8,12 @@ if permission not in manifest:
     app_pos = manifest.find("<application")
     if app_pos < 0:
         raise SystemExit("Manifest application anchor missing")
-    manifest = manifest[:app_pos] + permission + "\\n    " + manifest[app_pos:]
+    manifest = manifest[:app_pos] + permission + "\n    " + manifest[app_pos:]
 if '<package android:name="com.termux" />' not in manifest:
     q_end = manifest.find("</queries>")
     if q_end < 0:
         raise SystemExit("Manifest queries block missing")
-    manifest = manifest[:q_end] + '    <package android:name="com.termux" />\\n    ' + manifest[q_end:]
+    manifest = manifest[:q_end] + '    <package android:name="com.termux" />\n    ' + manifest[q_end:]
 manifest_path.write_text(manifest)
 
 # A real explicit service Intent, not a permission-only placeholder.
