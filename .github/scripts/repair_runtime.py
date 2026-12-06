@@ -1829,7 +1829,7 @@ new_end = r'''        if (failures.isNotEmpty()) {
                     append("Do not claim completion. Do not use run_command, type, clear_type, payments, purchases, messages, account changes, or trades in recovery. ")
                     append("If no safe recovery is possible, return an empty array.")
                 }
-                val recoveryText = universalAdapter.complete(systemPrompt, recoveryPrompt).getOrNull()
+                val recoveryText = ProviderFallbackChain(context).completeWithFallback(systemPrompt, recoveryPrompt).getOrNull()
                 val recoveryValidation = recoveryText?.let { LLMResponseValidator.validate(it) }
                 val recoveryActions = recoveryValidation?.takeIf { it.isValid }?.actions
                     ?.filter { it.action in setOf(
@@ -3044,13 +3044,46 @@ fallback = Path("source/app/src/main/java/com/openjarvis/agent/ProviderFallbackC
 fallback.write_text("""package com.openjarvis.agent
 
 import android.content.Context
-import com.openjarvis.llm.LLMProvider
 import com.openjarvis.llm.UniversalAdapter
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 class ProviderFallbackChain(private val context: Context) {
     private val _notification = MutableStateFlow<String?>(null)
     private val cooldownUntil = mutableMapOf<String, Long>()
+
+    private fun cooldownFor(error: Throwable): Long {
+        val message = generateSequence(error) { it.cause }
+            .joinToString(" ") { it.message.orEmpty() }.lowercase()
+        return when {
+            message.contains("401") || message.contains("unauthorized") || message.contains("invalid api key") -> 3_600_000L
+            message.contains("429") || message.contains("rate limit") || message.contains("quota") -> 60_000L
+            error is ConnectException || error is SocketTimeoutException ||
+                error is UnknownHostException || error is IOException ||
+                message.contains("failed to connect") || message.contains("connection refused") ||
+                message.contains("unable to resolve host") || message.contains("timeout") -> 60_000L
+            else -> 20_000L
+        }
+    }
+
+    private fun safeFailure(name: String, errors: List<Throwable>): IllegalStateException {
+        val messages = errors.joinToString(" ") { generateSequence(it) { cause -> cause.cause }.joinToString(" ") { cause -> cause.message.orEmpty() } }.lowercase()
+        val hint = when {
+            messages.contains("401") || messages.contains("unauthorized") || messages.contains("invalid api key") ->
+                "Проверь API-ключ выбранного провайдера в настройках."
+            messages.contains("429") || messages.contains("rate limit") || messages.contains("quota") ->
+                "У провайдера закончился лимит. Повтори позже или подключи резервную модель."
+            messages.contains("127.0.0.1:8080") || messages.contains("connection refused") ||
+                messages.contains("failed to connect") || messages.contains("unable to resolve host") ||
+                messages.contains("timeout") ->
+                "Не удалось подключиться к модели. Для Qwen3 запусти SSH-туннель в Termux и проверь соединение в настройках."
+            else -> "Провайдер недоступен или вернул ошибку. Проверь соединение и настройки модели."
+        }
+        return IllegalStateException("$name: $hint")
+    }
 
     suspend fun completeWithFallback(system: String, user: String): Result<String> {
         val adapter = UniversalAdapter(context)
@@ -3064,28 +3097,42 @@ class ProviderFallbackChain(private val context: Context) {
             }
         }
         var lastError: Throwable? = null
+        val errors = mutableListOf<Throwable>()
+        val now = System.currentTimeMillis()
         for ((provider, name) in providers) {
             val until = cooldownUntil[name] ?: 0L
-            if (System.currentTimeMillis() < until) continue
-            val result = provider.complete(system, user)
+            if (now < until) continue
+            val result = try { provider.complete(system, user) }
+                catch (error: Throwable) { Result.failure(error) }
             if (result.isSuccess) {
+                cooldownUntil.remove(name)
                 if (name != primaryName) _notification.value = "Резервная модель активна: $name"
                 return result
             }
-            val error = result.exceptionOrNull() ?: Exception("Unknown provider failure")
+            val error = result.exceptionOrNull() ?: IllegalStateException("Unknown provider failure")
             lastError = error
-            val message = error.message.orEmpty()
-            when {
-                message.contains("429") -> {
-                    cooldownUntil[name] = System.currentTimeMillis() + 60_000L
-                    _notification.value = "Лимит $name исчерпан; переключаюсь на резервную модель"
-                }
-                message.contains("401") -> cooldownUntil[name] = System.currentTimeMillis() + 3_600_000L
+            errors += error
+            cooldownUntil[name] = System.currentTimeMillis() + cooldownFor(error)
+            _notification.value = if (name == primaryName) {
+                "Основная модель недоступна; проверяю резервную"
+            } else {
+                "Основная и резервная модели временно недоступны"
             }
         }
-        return Result.failure(lastError ?: IllegalStateException(
-            "Основная и резервная модели недоступны. Проверь подключение Qwen3 (EC2) в Termux."
-        ))
+        val unavailable = providers.filter { (provider, name) ->
+            (cooldownUntil[name] ?: 0L) > System.currentTimeMillis()
+        }
+        val detail = when {
+            providers.isEmpty() -> "Не выбран провайдер. Открой настройки и подключи модель."
+            errors.isNotEmpty() -> safeFailure(primaryName, errors)
+            unavailable.isNotEmpty() -> IllegalStateException(
+                "Модели временно на паузе после ошибки подключения. Проверь сеть и повтори запрос через минуту."
+            )
+            else -> IllegalStateException(
+                "Основная модель и резервная модель не настроены. Jarvis может выполнять только встроенные локальные действия; для понимания произвольных команд нужна подключённая языковая модель."
+            )
+        }
+        return Result.failure(detail)
     }
 
     fun getNotification() = _notification
