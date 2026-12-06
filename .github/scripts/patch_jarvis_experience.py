@@ -248,6 +248,50 @@ if click_count != 1:
         raise SystemExit("Accessibility text-to-clickable-parent patch anchor mismatch")
 access_path.write_text(access)
 
+# Some Android apps expose an input node but reject ACTION_SET_TEXT. Fall back
+# to the system clipboard + ACTION_PASTE and report false if neither works.
+for imp in ("import android.content.ClipData", "import android.content.ClipboardManager", "import android.content.Context"):
+    if imp not in access:
+        access = access.replace("import android.accessibilityservice.AccessibilityService\\n",
+                                "import android.accessibilityservice.AccessibilityService\\n" + imp + "\\n", 1)
+type_pattern = re.compile(r'(?ms)^    fun typeText\\(text: String\\): Boolean \\{.*?^    \\}\\n(?=\\n    suspend fun tapAt)')
+type_replacement = '''    fun typeText(text: String): Boolean {
+        if (text.isEmpty()) {
+            val root = rootInActiveWindow ?: return false
+            return try {
+                val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+                try {
+                    focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+                    })
+                } finally { focused.recycle() }
+            } finally { root.recycle() }
+        }
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            try {
+                val args = android.os.Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                }
+                if (focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                    true
+                } else {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        ?: return false
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Jarvis", text))
+                    focused.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                    focused.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                }
+            } finally { focused.recycle() }
+        } finally { root.recycle() }
+    }
+'''
+access, type_count = type_pattern.subn(lambda _: type_replacement, access, count=1)
+if type_count != 1:
+    raise SystemExit("Accessibility ACTION_SET_TEXT/clipboard fallback anchor mismatch")
+access_path.write_text(access)
+
 required_methods = (
     "fun openAppByPackage(", "fun tapByText(", "suspend fun tapAt(",
     "suspend fun longPressByText(", "suspend fun swipe(",
