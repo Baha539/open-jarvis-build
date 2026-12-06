@@ -198,7 +198,67 @@ if grep -Eq 'FATAL EXCEPTION|ANR in com.openjarvis' "$GITHUB_WORKSPACE/startup-l
 fi
 adb shell pidof com.openjarvis
 echo "JARVIS_FOREGROUND_SERVICE_AND_ACCESSIBILITY_STARTUP_PASSED"
+
 echo "CLEAN_SCREEN_NO_FLOATING_OVERLAY_CONFIRMED"
+
+# Exercise the two dashboard navigation controls, not just process startup.
+python3 - <<'PY'
+import re, subprocess, time
+import xml.etree.ElementTree as ET
+
+def dump_nodes():
+    subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/jarvis-nav-ui.xml"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    subprocess.run(["adb", "pull", "/sdcard/jarvis-nav-ui.xml", "jarvis-nav-ui.xml"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    try:
+        root = ET.parse("jarvis-nav-ui.xml").getroot()
+        return list(root.iter("node"))
+    except (OSError, ET.ParseError):
+        return []
+
+def tap_accessibility_label(label):
+    for _ in range(12):
+        for node in dump_nodes():
+            text = node.attrib.get("text", "").strip().casefold()
+            desc = node.attrib.get("content-desc", "").strip().casefold()
+            if label.casefold() in text or label.casefold() in desc:
+                m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+                if m:
+                    x1,y1,x2,y2 = map(int,m.groups())
+                    subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)],check=True)
+                    return
+        time.sleep(1)
+    raise SystemExit("DASHBOARD_NAV_CONTROL_NOT_FOUND: " + label)
+
+tap_accessibility_label("Settings")
+settings_seen = False
+for _ in range(12):
+    state = subprocess.run(["adb","shell","dumpsys","activity","activities"],
+                           capture_output=True,text=True,check=False).stdout
+    if "com.openjarvis/.ui.SettingsActivity" in state or "com.openjarvis.ui.SettingsActivity" in state:
+        settings_seen = True
+        break
+    time.sleep(1)
+if not settings_seen:
+    raise SystemExit("SETTINGS_NAVIGATION_DID_NOT_OPEN_SETTINGS_ACTIVITY")
+print("SETTINGS_BUTTON_OPENS_SETTINGS_ACTIVITY_PASSED")
+
+subprocess.run(["adb","shell","input","keyevent","4"],check=True)
+time.sleep(2)
+tap_accessibility_label("Tasks")
+history_seen = False
+for _ in range(12):
+    labels = [(n.attrib.get("text","") + " " + n.attrib.get("content-desc","")).strip().casefold()
+              for n in dump_nodes()]
+    if any("история" in label or "all" in label or "все" in label for label in labels):
+        history_seen = True
+        break
+    time.sleep(1)
+if not history_seen:
+    raise SystemExit("TASKS_NAVIGATION_DID_NOT_OPEN_TASK_HISTORY")
+print("TASKS_BUTTON_OPENS_TASK_HISTORY_PASSED")
+PY
 
 # The previous smoke test exercised only the debug APK. Verify the exact signed
 # release artifact that is distributed to owners on the same API 36 emulator.
