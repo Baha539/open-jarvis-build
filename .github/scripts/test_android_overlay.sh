@@ -213,21 +213,31 @@ def dump_nodes():
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     try:
         root = ET.parse("jarvis-nav-ui.xml").getroot()
-        return list(root.iter("node"))
+        return root, list(root.iter("node"))
     except (OSError, ET.ParseError):
-        return []
+        return None, []
 
 def tap_accessibility_label(label):
     for _ in range(12):
-        for node in dump_nodes():
-            text = node.attrib.get("text", "").strip().casefold()
-            desc = node.attrib.get("content-desc", "").strip().casefold()
-            if label.casefold() in text or label.casefold() in desc:
-                m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
-                if m:
-                    x1,y1,x2,y2 = map(int,m.groups())
-                    subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)],check=True)
-                    return
+        root, nodes = dump_nodes()
+        if root is not None:
+            parents = {child: parent for parent in root.iter() for child in parent}
+            for node in nodes:
+                text = node.attrib.get("text", "").strip().casefold()
+                desc = node.attrib.get("content-desc", "").strip().casefold()
+                if label.casefold() in text or label.casefold() in desc:
+                    # Compose exposes the label on a non-clickable child. Tap the
+                    # nearest clickable ancestor's center, not the child text box.
+                    target = node
+                    while target is not None and target.attrib.get("clickable") != "true":
+                        target = parents.get(target)
+                    if target is None:
+                        target = node
+                    m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", target.attrib.get("bounds", ""))
+                    if m:
+                        x1,y1,x2,y2 = map(int,m.groups())
+                        subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)],check=True)
+                        return
         time.sleep(1)
     raise SystemExit("DASHBOARD_NAV_CONTROL_NOT_FOUND: " + label)
 
