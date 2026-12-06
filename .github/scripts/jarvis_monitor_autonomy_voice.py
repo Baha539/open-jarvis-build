@@ -399,6 +399,12 @@ p.write_text(settings)
 skin = ROOT / "ui/dashboard/DailyJarvisSkin.kt"
 skin.write_text(r'''package com.openjarvis.ui.dashboard
 
+import androidx.compose.ui.Alignment
+
+import androidx.compose.ui.draw.shadow
+
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.ui.graphics.Color
 import java.util.Calendar
 
