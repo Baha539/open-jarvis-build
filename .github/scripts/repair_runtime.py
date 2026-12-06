@@ -3097,7 +3097,7 @@ class ProviderFallbackChain(private val context: Context) {
             messages.contains("127.0.0.1:8080") || messages.contains("connection refused") ||
                 messages.contains("failed to connect") || messages.contains("unable to resolve host") ||
                 messages.contains("timeout") ->
-                "Не удалось подключиться к модели. Для Qwen3 запусти SSH-туннель в Termux и проверь соединение в настройках."
+                "Не удалось восстановить соединение с Qwen3 автоматически. Проверь Termux, разрешение RUN_COMMAND, SSH-ключ Bot-Key.pem и доступность EC2."
             else -> "Провайдер недоступен или вернул ошибку. Проверь соединение и настройки модели."
         }
         return IllegalStateException("$name: $hint")
