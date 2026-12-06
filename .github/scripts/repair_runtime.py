@@ -7,8 +7,7 @@ s = p.read_text()
 s = s.replace("IntentAnalyzer.analyze(resolvedPrompt)", "IntentAnalyzer.analyze(resolvedPrompt, context)")
 old = 'suspend fun analyze(prompt: String): JSONObject = withContext(Dispatchers.IO) { JSONObject() }'
 new = '''suspend fun analyze(prompt: String, context: Context): JSONObject = withContext(Dispatchers.IO) {
-        val adapter = UniversalAdapter(context)
-        val result = adapter.complete(systemPrompt, prompt)
+        val result = ProviderFallbackChain(context).completeWithFallback(systemPrompt, prompt)
         val raw = result.getOrElse { throw it }
         val clean = raw.trim().removePrefix("\\u0060\\u0060\\u0060json").removePrefix("\\u0060\\u0060\\u0060").removeSuffix("\\u0060\\u0060\\u0060").trim()
         if (clean.startsWith("{")) JSONObject(clean)
