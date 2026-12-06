@@ -446,6 +446,7 @@ private fun TaskComposer(
     val status = when (agentState) {
         is AgentState.Idle -> "Ready"
         is AgentState.Running -> agentState.step
+        is AgentState.AwaitingConfirmation -> agentState.message
         is AgentState.Done -> agentState.result
         is AgentState.Error -> agentState.message
     }
@@ -477,7 +478,7 @@ private fun TaskComposer(
                             command = ""
                         }
                     },
-                    enabled = command.isNotBlank() && agentState !is AgentState.Running,
+                    enabled = command.isNotBlank() && agentState !is AgentState.Running && agentState !is AgentState.AwaitingConfirmation,
                     modifier = Modifier.weight(1f)
                 ) { Text("Run task") }
             }
