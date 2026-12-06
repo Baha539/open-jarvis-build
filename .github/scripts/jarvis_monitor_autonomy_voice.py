@@ -281,11 +281,53 @@ imports = [
     "import androidx.compose.ui.unit.sp",
     "import androidx.compose.material3.Surface",
     "import androidx.compose.material3.Divider",
-    "import androidx.core.net.toUri"
+    "import androidx.core.net.toUri",
+    "import androidx.compose.foundation.background",
+    "import androidx.compose.foundation.border",
+    "import androidx.compose.ui.graphics.Brush"
 ]
 for imp in imports:
     if imp not in s:
         s = s.replace("package com.openjarvis.ui.dashboard\n", "package com.openjarvis.ui.dashboard\n\n" + imp + "\n", 1)
+# Upgrade the monitor panels to layered neon glass with a beveled 3D edge.
+monitor_start = s.find("private fun JarvisMonitorPanels(")
+monitor_end = s.find("private fun PhoneConnectionWizard(", monitor_start)
+if monitor_start < 0 or monitor_end < 0:
+    raise SystemExit("Neon monitor panel anchors missing")
+monitor_ui = s[monitor_start:monitor_end]
+old_panel_mod = "modifier = Modifier.fillMaxWidth(),"
+new_panel_mod = """modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(listOf(Color(0xFF123B5C), Color(0xFF071629), Color(0xFF030A16))),
+                    RoundedCornerShape(18.dp)
+                )
+                .border(
+                    1.5.dp,
+                    Brush.linearGradient(listOf(Color(0xFFB8F3FF), Color(0xFF35D8FF), Color(0xFF1765B2), Color(0xFF35D8FF))),
+                    RoundedCornerShape(18.dp)
+                ),"""
+if monitor_ui.count(old_panel_mod) != 2:
+    raise SystemExit("Expected exactly two monitor panel surfaces")
+monitor_ui = monitor_ui.replace(old_panel_mod, new_panel_mod)
+monitor_ui = monitor_ui.replace(
+    "modifier = modifier,\n        color = Color(0xFF0B2742),",
+    """modifier = modifier
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF16476B), Color(0xFF0B2742), Color(0xFF06182B))),
+                RoundedCornerShape(12.dp)
+            )
+            .border(
+                1.dp,
+                Brush.linearGradient(listOf(Color(0xFF9DEEFF), Color(0xFF247FB5), Color(0xFF35D8FF))),
+                RoundedCornerShape(12.dp)
+            ),
+        color = Color(0xFF0B2742),"""
+)
+if monitor_ui.count(".background(") < 3 or monitor_ui.count(".border(") < 3:
+    raise SystemExit("Neon panel styling guard failed")
+s = s[:monitor_start] + monitor_ui + s[monitor_end:]
+
 p.write_text(s)
 
 # ---------------------------------------------------------------------------
