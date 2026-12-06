@@ -2,8 +2,8 @@
 set -euo pipefail
 
 REPO="Baha539/open-jarvis-build"
-BASE_BRANCH="\${2:-jarvis-autonomy-task-recovery}"
-TASK_COMMAND="\${1:-}"
+BASE_BRANCH="${2:-jarvis-autonomy-task-recovery}"
+TASK_COMMAND="${1:-}"
 if [[ -z "$TASK_COMMAND" ]]; then
   echo "Usage: jarvis-sandbox-run.sh '<command>' [base-branch]"
   exit 2

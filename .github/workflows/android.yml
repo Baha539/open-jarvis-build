@@ -6,9 +6,9 @@ concurrency:
 
 on:
   push:
-    branches: [main, jarvis-autonomy-task-recovery]
+    branches: [main, jarvis-autonomy-task-recovery, jarvis-android16-release-install-fix, jarvis-monitor-russian-autonomy-fix]
   pull_request:
-    branches: [main]
+    branches: [main, jarvis-autonomy-task-recovery]
   workflow_dispatch:
 
 permissions:
@@ -75,10 +75,25 @@ jobs:
 
           p = Path("app/build.gradle")
           s = p.read_text()
+          # RequiresApi is referenced by the Android Lint quick-fix in the accessibility service.
+          # Declare the annotation artifact directly instead of relying on transitive dependencies.
+          annotation_old = "implementation 'androidx.annotation:annotation:1.9.1'"
+          annotation_new = "implementation 'androidx.annotation:annotation:1.11.0'"
+          if s.count(annotation_old) == 1:
+              s = s.replace(annotation_old, annotation_new, 1)
+          elif s.count(annotation_new) == 1:
+              pass
+          elif "androidx.annotation:annotation:" in s:
+              raise SystemExit("app/build.gradle: unexpected or duplicate androidx.annotation dependency")
+          annotation_dependency = "    implementation 'androidx.annotation:annotation:1.11.0'\n"
+          if "androidx.annotation:annotation:" not in s:
+              if s.count("dependencies {") != 1:
+                  raise SystemExit("app dependencies block anchor mismatch")
+              s = s.replace("dependencies {\n", "dependencies {\n" + annotation_dependency, 1)
           replacements = [
               ("id 'org.jetbrains.kotlin.plugin.serialization' version '1.9.20'", "id 'org.jetbrains.kotlin.plugin.serialization' version '2.5.0'\n    id 'org.jetbrains.kotlin.plugin.compose'"),
               ("    compileSdk 34", "    compileSdk {\n        version = release(37) {\n            minorApiLevel = 1\n        }\n    }"),
-              ("        targetSdk 34", "        targetSdk 36"),
+              ("        targetSdk 34", "        targetSdk 37"),
               ("    composeOptions {\n        kotlinCompilerExtensionVersion '1.5.5'\n    }\n", ""),
               ("androidx.compose.material:material:1.5.4", "androidx.compose.material:material:1.13.1"),
               ("androidx.activity:activity-compose:1.8.2", "androidx.activity:activity-compose:1.13.0"),
@@ -125,9 +140,9 @@ jobs:
           if "android.builtInKotlin=false" not in s:
               s += "\nandroid.builtInKotlin=false\n"
           p.write_text(s)
-          print("TOOLCHAIN: AGP 9.4.0 / Gradle 9.6.0 / Kotlin 2.5.0 / KSP 2.3.14 / SDK 36")
+          print("TOOLCHAIN: AGP 9.4.0 / Gradle 9.6.0 / Kotlin 2.5.0 / KSP 2.3.14 / SDK 37")
           print("DEPENDENCIES: all 19 lint-reported dependencies updated to lint-recommended stable versions")
-          print("TARGET SDK: 36")
+          print("TARGET SDK: 37")
           PY
       - name: Patch Kotlin compilation errors
         shell: bash
@@ -1032,6 +1047,12 @@ jobs:
           set -euo pipefail
           python3 .github/scripts/patch_owner_approval.py
 
+      - name: Apply clean-screen bilingual voice and device-control audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/patch_jarvis_experience.py
+
       - name: Verify truthful execution and add Russian interface
         shell: bash
         run: |
@@ -1142,6 +1163,11 @@ jobs:
           p.write_text(s)
           print("EXECUTION RESULT AND RUSSIAN UI PATCHES APPLIED")
           PY
+      - name: Add autonomous income workspace and business pipeline
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/add_income_workspace.py
       - name: Add GPT-preserving local model failover
         working-directory: source
         shell: bash
@@ -1213,6 +1239,27 @@ jobs:
           print("FALLBACK_TRIGGERS=RATE_LIMIT_OR_TRANSIENT_NETWORK/SERVER_FAILURE")
           print("AUTHENTICATION_ERRORS=NEVER_BYPASSED")
           PY
+      - name: Apply cinematic Jarvis dashboard and settings UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/jarvis_cinematic_ui.py
+      - name: Apply functional Jarvis task history and settings actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/jarvis_functional_ui.py
+      # Keep this final integration patch after every UI/runtime generator.
+      - name: Apply Jarvis monitor, phone wizard, Russian voice and local command router
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/jarvis_monitor_autonomy_voice.py
+      - name: Install real Termux RUN_COMMAND bridge and manifest permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/termux_bridge_patch.py
       - name: Inspect generated AgentCore Kotlin source
         shell: bash
         run: |
@@ -1402,6 +1449,8 @@ jobs:
               }
           }
           """)
+          print("SOCKETSERVER_TEST_PATCHES_APPLIED")
+          PY
       - name: Final dependency and SDK consistency audit
         working-directory: source
         shell: bash
@@ -1418,6 +1467,7 @@ jobs:
               "androidx.activity:activity-compose": "1.13.0",
               "com.google.android.material:material": "1.14.0",
               "androidx.core:core-ktx": "1.19.1",
+              "androidx.annotation:annotation": "1.11.0",
               "androidx.appcompat:appcompat": "1.8.0",
               "androidx.activity:activity-ktx": "1.13.0",
               "androidx.constraintlayout:constraintlayout": "2.2.2",
@@ -1433,6 +1483,13 @@ jobs:
               "androidx.room:room-compiler": "2.8.5",
               "androidx.test:core": "1.7.0",
               "androidx.test.ext:junit": "1.3.0",
+              "org.jetbrains.kotlinx:kotlinx-coroutines-android": "1.11.0",
+              "org.jetbrains.kotlinx:kotlinx-serialization-json": "1.13.0",
+              "com.squareup.okhttp3:okhttp": "5.5.1",
+              "com.squareup.okhttp3:logging-interceptor": "5.5.1",
+              "com.squareup.okhttp3:okhttp-sse": "5.5.1",
+              "org.robolectric:robolectric": "4.18.1",
+              "org.jetbrains.kotlinx:kotlinx-coroutines-test": "1.11.0",
           }
           for coordinate, version in versions.items():
               pattern = re.compile(r"(" + re.escape(coordinate) + r":)[^'\"]+")
@@ -1441,8 +1498,8 @@ jobs:
                   raise SystemExit(f"Required dependency missing: {coordinate}")
           p.write_text(s)
 
-          if not re.search(r"compileSdk\s*\{\s*version\s*=\s*release\(37\)\s*\{\s*minorApiLevel\s*=\s*1", s) or not re.search(r"targetSdk\s+36", s):
-              raise SystemExit("compileSdk must be 37.1 and targetSdk must remain 36")
+          if not re.search(r"compileSdk\s*\{\s*version\s*=\s*release\(37\)\s*\{\s*minorApiLevel\s*=\s*1", s) or not re.search(r"targetSdk\s+37", s):
+              raise SystemExit("compileSdk must be 37.1 and targetSdk must remain 37")
           leftovers = []
           for coordinate, version in versions.items():
               if re.search(re.escape(coordinate) + r":[^'\"]+", s) and not re.search(re.escape(coordinate) + r":" + re.escape(version) + r"['\"]", s):
@@ -1450,13 +1507,159 @@ jobs:
           if leftovers:
               raise SystemExit("Outdated dependencies remain: " + ", ".join(leftovers))
           print("DEPENDENCY_AUDIT: all declared lint-targeted dependencies normalized")
-          print("SDK_AUDIT: compileSdk=37.1 targetSdk=36")
+          print("SDK_AUDIT: compileSdk=37.1 targetSdk=37")
           PY
+
+      - name: Inspect exact remaining Android Lint source contexts
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          for spec in \
+            "app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt:165:210" \
+            "app/src/main/java/com/openjarvis/agent/AgentCore.kt:435:470" \
+            "app/src/main/java/com/openjarvis/agent/AppAccessPolicy.kt:20:45" \
+            "app/src/main/java/com/openjarvis/AppUpdateManager.kt:98:115" \
+            "app/src/main/java/com/openjarvis/mcp/MCPManager.kt:95:112" \
+            "app/src/main/java/com/openjarvis/ui/MainActivity.kt:225:260" \
+            "app/src/main/java/com/openjarvis/ui/onboarding/OnboardingActivity.kt:415:440" \
+            "app/src/main/java/com/openjarvis/ui/OverlayService.kt:165:182" \
+            "app/src/main/java/com/openjarvis/agent/RiskyActionConfirmation.kt:75:88" \
+            "app/src/main/java/com/openjarvis/vision/ScreenshotCapture.kt:85:108" \
+            "app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt:90:110" \
+            "app/src/main/java/com/openjarvis/voice/VoiceManager.kt:55:92"; do
+            file="${spec%%:*}"; rest="${spec#*:}"; first="${rest%%:*}"; last="${rest##*:}"
+            echo "===== $file:$first-$last ====="
+            sed -n "${first},${last}p" "$file"
+          done
       - name: Run unit tests and Android lint
         working-directory: source
         shell: bash
         run: |
           set -euo pipefail
+          # Normalize the accessibility API annotation before Lint sees the source.
+          # Lint's UseRequiresApi quick-fix can retain the android.annotation prefix
+          # while adding androidx.annotation, producing an invalid qualified name.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
+          source = p.read_text()
+          lines = source.splitlines()
+          candidates = [i for i, line in enumerate(lines) if re.match(r"\s*@(?:android\.annotation\.)?(?:androidx\.annotation\.)?(?:TargetApi|RequiresApi)\(30\)\s*$", line)]
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected exactly one API-30 accessibility annotation, found {len(candidates)}")
+          lines[candidates[0]] = "    @RequiresApi(30)"
+          source_lines = lines
+          import_line = "import androidx.annotation.RequiresApi"
+          source_lines = [line for line in source_lines if line.strip() != import_line]
+          package_index = next((i for i, line in enumerate(source_lines) if line.startswith("package ")), None)
+          if package_index is None:
+              raise SystemExit("Accessibility Kotlin package declaration missing")
+          source_lines.insert(package_index + 1, import_line)
+          p.write_text("\n".join(source_lines) + "\n")
+          check = p.read_text()
+          if check.count(import_line) != 1 or check.count("@RequiresApi(30)") != 1:
+              raise SystemExit("Accessibility API annotation normalization failed")
+          if "android.annotation.androidx.annotation.RequiresApi" in check:
+              raise SystemExit("Malformed AndroidX annotation remains")
+          print("ACCESSIBILITY_REQUIRES_API_NORMALIZED")
+          PY
+          # Apply Android Lint's source-level quick fixes BEFORE any Kotlin compilation.
+          # The strict zero-warning gate below remains authoritative; a failed fixer is not hidden.
+          set +e
+          gradle --no-daemon --max-workers=2 :app:lintFix
+          LINT_FIX_STATUS=$?
+          set -e
+          echo "ANDROID_LINT_FIX_EXIT=$LINT_FIX_STATUS"
+          # Android Lint quick-fixes KTX calls but does not reliably add imports.
+          # Add the exact AndroidX extension imports required by the transformed source.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          imports = {
+              "app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt": [
+                  "androidx.annotation.RequiresApi",
+                  "androidx.core.graphics.scale",
+              ],
+              "app/src/main/java/com/openjarvis/agent/AgentCore.kt": [
+                  "androidx.core.net.toUri",
+              ],
+              "app/src/main/java/com/openjarvis/income/TerminalTrading.kt": [
+                  "androidx.core.net.toUri",
+              ],
+              "app/src/main/java/com/openjarvis/agent/AppAccessPolicy.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/AppUpdateManager.kt": [
+                  "androidx.core.net.toUri",
+              ],
+              "app/src/main/java/com/openjarvis/mcp/MCPManager.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/ui/dashboard/DashboardScreen.kt": [
+                  "androidx.compose.ui.platform.LocalLocale",
+              ],
+              "app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt": [
+                  "androidx.core.net.toUri",
+              ],
+              "app/src/main/java/com/openjarvis/ui/MainActivity.kt": [
+                  "androidx.core.net.toUri",
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/ui/onboarding/OnboardingActivity.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/ui/OverlayService.kt": [
+                  "androidx.core.view.isVisible",
+              ],
+              "app/src/main/java/com/openjarvis/agent/RiskyActionConfirmation.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/vision/ScreenshotCapture.kt": [
+                  "androidx.core.graphics.createBitmap",
+              ],
+              "app/src/main/java/com/openjarvis/llm/UniversalAdapter.kt": [
+                  "androidx.core.content.edit",
+              ],
+              "app/src/main/java/com/openjarvis/voice/VoiceManager.kt": [
+                  "androidx.core.content.edit",
+              ],
+          }
+
+          for name, required in imports.items():
+              p = Path(name)
+              if not p.is_file():
+                  raise SystemExit(f"Required Kotlin source missing: {name}")
+              source = p.read_text()
+              lines = source.splitlines()
+              if not lines or not lines[0].startswith("package "):
+                  raise SystemExit(f"Package declaration not found: {name}")
+              missing = [item for item in required if f"import {item}" not in source]
+              if missing:
+                  lines[1:1] = [f"import {item}" for item in missing]
+                  p.write_text("\n".join(lines) + "\n")
+              print(f"ANDROIDX_IMPORT_AUDIT {name}: added={len(missing)}")
+
+          print("KTX_IMPORT_PATCH_VERIFIED")
+          PY
+          # lintFix is intentionally run only once. It applies source fixes, then this step
+          # adds any extension imports that Lint fails to insert. Running lintFix again
+          # recompiles while it is still mutating files and creates a nondeterministic
+          # compile failure. Keep the transformed source intact for the real checks.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt")
+          source = p.read_text()
+          required = ["import androidx.annotation.RequiresApi", "import androidx.core.graphics.scale"]
+          missing = [item for item in required if source.count(item) != 1]
+          if missing:
+              raise SystemExit("Accessibility source missing required imports: " + repr(missing))
+          print("ACCESSIBILITY_LINT_IMPORTS_VERIFIED")
+          for number, line in enumerate(source.splitlines(), 1):
+              if 165 <= number <= 205:
+                  print(f"{number}: {line}")
+          PY
           set +e
           gradle --no-daemon --max-workers=2 testDebugUnitTest lintDebug
           BUILD_STATUS=$?
@@ -1467,6 +1670,26 @@ jobs:
             cat "$REPORT"
           fi
           exit "$BUILD_STATUS"
+      - name: Require zero Android Lint warnings
+        if: always()
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="app/build/reports/lint-results-debug.txt"
+          if [[ ! -s "$REPORT" ]]; then
+            echo "ANDROID_LINT_REPORT_MISSING"
+            exit 1
+          fi
+          tail -n 1 "$REPORT"
+          REPORT_TEXT="$(tr -d '\r' < "$REPORT")"
+          if [[ "$REPORT_TEXT" == "No issues found." ]] || grep -Fq "0 errors, 0 warnings" "$REPORT"; then
+            echo "ANDROID_LINT_ZERO_ERRORS_ZERO_WARNINGS"
+          else
+            echo "ANDROID_LINT_NOT_CLEAN"
+            grep -E "Warning:|Error:|[0-9]+ errors?, [0-9]+ warnings?" "$REPORT" || true
+            exit 1
+          fi
       - name: Upload unit-test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -1512,10 +1735,15 @@ jobs:
             echo "JARVIS_SIGNING_MODE=ephemeral" >> "$GITHUB_ENV"
             echo "EPHEMERAL_SIGNING_KEY_CREATED_ON_GITHUB_RUNNER"
           fi
-          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$GITHUB_RUN_NUMBER" assembleDebug
+          PREVIOUS_VERSION="$((GITHUB_RUN_NUMBER - 1))"
+          NEXT_VERSION="$GITHUB_RUN_NUMBER"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$PREVIOUS_VERSION" assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/previous-debug.apk"
-          NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleDebug
+          # Build prior and next signed Release APKs with the same persistent key.
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$PREVIOUS_VERSION" assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/previous-release.apk"
+          gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
       - name: Build permanently signed release when signing secrets are configured
         id: signed_release
         working-directory: source
@@ -1529,16 +1757,16 @@ jobs:
             echo "APK_SIGNING_KEY_NOT_AVAILABLE"
             exit 1
           fi
-          NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
+          NEXT_VERSION="$GITHUB_RUN_NUMBER"
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/jarvis-apk-signature.txt"
           grep -q "Verifies" "$RUNNER_TEMP/jarvis-apk-signature.txt"
           if [[ "${JARVIS_SIGNING_MODE:-ephemeral}" == "persistent" ]]; then
             EXPECTED_CERT_SHA256="$(openssl pkcs12 -in "$JARVIS_KEYSTORE_PATH" -clcerts -nokeys -passin env:JARVIS_KEYSTORE_PASSWORD | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-            ACTUAL_CERT_SHA256="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/jarvis-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            ACTUAL_CERT_SHA256="$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/jarvis-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
             test -n "$EXPECTED_CERT_SHA256"
             test -n "$ACTUAL_CERT_SHA256"
             test "$EXPECTED_CERT_SHA256" = "$ACTUAL_CERT_SHA256"
@@ -1584,6 +1812,8 @@ jobs:
           api-level: 36
           arch: x86_64
           profile: pixel_2
+          cores: 4
+          ram-size: 4096M
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
