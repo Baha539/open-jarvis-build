@@ -3109,7 +3109,7 @@ class ProviderFallbackChain(private val context: Context) {
                 if (name != primaryName) _notification.value = "Резервная модель активна: $name"
                 return result
             }
-            val error: Throwable = result.exceptionOrNull() ?: IllegalStateException("Unknown provider failure")
+            val error = (result.exceptionOrNull() as? Throwable) ?: IllegalStateException("Unknown provider failure")
             errors += error
             cooldownUntil[name] = System.currentTimeMillis() + cooldownFor(error)
             _notification.value = if (name == primaryName) {
