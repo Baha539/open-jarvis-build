@@ -1306,8 +1306,8 @@ jobs:
           p.write_text(s)
           PY
           mkdir -p app/src/main/assets/models
-          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 20 \\
-            "https://cdn.mint.gg/owned-artifacts/b4ab9f4643bda78af34c9c62b9328febdd12e7d24cbd20bfb492ee39d5704929" \\
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 20 \
+            "https://cdn.mint.gg/owned-artifacts/b4ab9f4643bda78af34c9c62b9328febdd12e7d24cbd20bfb492ee39d5704929" \
             -o app/src/main/assets/models/jarvis_robot_bust.glb
           test "$(stat -c '%s' app/src/main/assets/models/jarvis_robot_bust.glb)" -eq 1582036
           test "$(head -c 4 app/src/main/assets/models/jarvis_robot_bust.glb | od -An -tx1 | tr -d ' \n')" = "676c5446"
