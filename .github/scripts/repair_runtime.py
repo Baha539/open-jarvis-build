@@ -3044,6 +3044,7 @@ fallback.write_text("""package com.openjarvis.agent
 
 import android.content.Context
 import com.openjarvis.llm.UniversalAdapter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.IOException
 import java.net.ConnectException
@@ -3101,7 +3102,8 @@ class ProviderFallbackChain(private val context: Context) {
             val until = cooldownUntil[name] ?: 0L
             if (now < until) continue
             val result = try { provider.complete(system, user) }
-                catch (error: Throwable) { Result.failure(error) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { Result.failure(error) }
             if (result.isSuccess) {
                 cooldownUntil.remove(name)
                 if (name != primaryName) _notification.value = "Резервная модель активна: $name"
