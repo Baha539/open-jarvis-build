@@ -3171,9 +3171,13 @@ p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
 old_call = "val result = universalAdapter.complete(fullSystem, cleanCommand)"
 new_call = "val result = ProviderFallbackChain(context).completeWithFallback(fullSystem, cleanCommand)"
-if s.count(old_call) != 1:
-    raise SystemExit("AgentCore primary-provider call anchor mismatch")
-s = s.replace(old_call, new_call, 1)
+if s.count(old_call) == 1:
+    s = s.replace(old_call, new_call, 1)
+elif s.count(new_call) != 1:
+    raise SystemExit(
+        "AgentCore provider fallback anchor mismatch: "
+        f"upstream={s.count(old_call)}, patched={s.count(new_call)}"
+    )
 p.write_text(s)
 print("QWEN3_SECONDARY_PROVIDER_ENCRYPTED_AND_AUTOMATIC_FALLBACK_CONNECTED")
  
@@ -3962,9 +3966,13 @@ p = Path("source/app/src/main/java/com/openjarvis/agent/AgentCore.kt")
 s = p.read_text()
 old_call = "val result = universalAdapter.complete(fullSystem, cleanCommand)"
 new_call = "val result = ProviderFallbackChain(context).completeWithFallback(fullSystem, cleanCommand)"
-if s.count(old_call) != 1:
-    raise SystemExit("AgentCore primary-provider call anchor mismatch")
-s = s.replace(old_call, new_call, 1)
+if s.count(old_call) == 1:
+    s = s.replace(old_call, new_call, 1)
+elif s.count(new_call) != 1:
+    raise SystemExit(
+        "AgentCore provider fallback anchor mismatch: "
+        f"upstream={s.count(old_call)}, patched={s.count(new_call)}"
+    )
 p.write_text(s)
 print("QWEN3_SECONDARY_PROVIDER_ENCRYPTED_AND_AUTOMATIC_FALLBACK_CONNECTED")
  
