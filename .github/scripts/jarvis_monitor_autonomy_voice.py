@@ -639,8 +639,5 @@ if canvas_start < 0 or canvas_end < 0:
     raise SystemExit("3D replacement: exact hero Canvas boundary not found")
 replacement = '''            Jarvis3DRobotView(modifier = Modifier.fillMaxSize())'''
 s = s[:canvas_start] + replacement + s[canvas_end + len("\n            }"):]
-if "import androidx.compose.ui.viewinterop.AndroidView" not in s:
-    s = s.replace("package com.openjarvis.ui.dashboard\n",
-                  "package com.openjarvis.ui.dashboard\n\nimport androidx.compose.ui.viewinterop.AndroidView\n",1)
 dash.write_text(s)
-print("TRUE_3D_OPENGL_ES_ROBOT_INSTALLED")
+print("FILAMENT_GLTF_ROBOT_BUST_INSTALLED")
