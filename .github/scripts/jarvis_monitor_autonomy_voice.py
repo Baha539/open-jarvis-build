@@ -881,8 +881,8 @@ for imp in [
     "import androidx.compose.ui.graphics.Brush"
 ]:
     if imp not in s:
-        s = s.replace("package com.openjarvis.ui.dashboard\\n", "package com.openjarvis.ui.dashboard\\n\\n" + imp + "\\n", 1)
-if ".border(\\n                    3.dp" not in s or "DailyJarvisSkin.highlight" not in s:
+        s = s.replace("package com.openjarvis.ui.dashboard\n", "package com.openjarvis.ui.dashboard\n\n" + imp + "\n", 1)
+if ".border(\n                    3.dp" not in s or "DailyJarvisSkin.highlight" not in s:
     raise SystemExit("Metallic monitor frame guard failed")
 dash.write_text(s)
 print("OPENGL_DAILY_3D_ROBOT_AND_METALLIC_MONITOR_FRAME_INSTALLED")
