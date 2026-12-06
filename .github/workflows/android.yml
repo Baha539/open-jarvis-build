@@ -1300,7 +1300,7 @@ jobs:
           if "io.github.sceneview:sceneview:" not in s:
               if s.count("dependencies {") != 1:
                   raise SystemExit("SceneView dependency insertion anchor mismatch")
-              s = s.replace("dependencies {", "dependencies {\\n" + dep, 1)
+              s = s.replace("dependencies {", "dependencies {\n" + dep, 1)
           elif "io.github.sceneview:sceneview:4.18.0" not in s:
               raise SystemExit("Unexpected SceneView dependency version already present")
           p.write_text(s)
@@ -1310,8 +1310,8 @@ jobs:
             "https://cdn.mint.gg/owned-artifacts/b4ab9f4643bda78af34c9c62b9328febdd12e7d24cbd20bfb492ee39d5704929" \\
             -o app/src/main/assets/models/jarvis_robot_bust.glb
           test "$(stat -c '%s' app/src/main/assets/models/jarvis_robot_bust.glb)" -eq 1582036
-          test "$(head -c 4 app/src/main/assets/models/jarvis_robot_bust.glb | od -An -tx1 | tr -d ' \\n')" = "676c5446"
-          printf '%s\\n' "Robot Head Bust, Mint, CC0 1.0 Universal. Source: https://mint.gg/free-3d-models/robot-head-bust" > app/src/main/assets/models/ROBOT_MODEL_LICENSE.txt
+          test "$(head -c 4 app/src/main/assets/models/jarvis_robot_bust.glb | od -An -tx1 | tr -d ' \n')" = "676c5446"
+          printf '%s\n' "Robot Head Bust, Mint, CC0 1.0 Universal. Source: https://mint.gg/free-3d-models/robot-head-bust" > app/src/main/assets/models/ROBOT_MODEL_LICENSE.txt
           echo "FILAMENT_SCENEVIEW_4_18_0_AND_CC0_ROBOT_BUST_INSTALLED"
       - name: Apply in-app updater and versioning
         shell: bash
