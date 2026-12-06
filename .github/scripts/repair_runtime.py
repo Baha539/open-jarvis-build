@@ -3096,7 +3096,6 @@ class ProviderFallbackChain(private val context: Context) {
                 add(fallback to fallbackName)
             }
         }
-        var lastError: Throwable? = null
         val errors = mutableListOf<Throwable>()
         val now = System.currentTimeMillis()
         for ((provider, name) in providers) {
@@ -3110,7 +3109,6 @@ class ProviderFallbackChain(private val context: Context) {
                 return result
             }
             val error = result.exceptionOrNull() ?: IllegalStateException("Unknown provider failure")
-            lastError = error
             errors += error
             cooldownUntil[name] = System.currentTimeMillis() + cooldownFor(error)
             _notification.value = if (name == primaryName) {
@@ -3119,13 +3117,13 @@ class ProviderFallbackChain(private val context: Context) {
                 "Основная и резервная модели временно недоступны"
             }
         }
-        val unavailable = providers.filter { (provider, name) ->
+        val unavailable = providers.any { (_, name) ->
             (cooldownUntil[name] ?: 0L) > System.currentTimeMillis()
         }
         val detail = when {
             providers.isEmpty() -> "Не выбран провайдер. Открой настройки и подключи модель."
             errors.isNotEmpty() -> safeFailure(primaryName, errors)
-            unavailable.isNotEmpty() -> IllegalStateException(
+            unavailable -> IllegalStateException(
                 "Модели временно на паузе после ошибки подключения. Проверь сеть и повтори запрос через минуту."
             )
             else -> IllegalStateException(
