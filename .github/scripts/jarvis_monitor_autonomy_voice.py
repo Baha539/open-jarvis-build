@@ -466,6 +466,45 @@ if "val robotAccent = DailyJarvisSkin.accent" not in hero:
     s = s[:hero_start] + hero + s[hero_end:]
 p.write_text(s)
 
+
+# Give each daily robot a distinct silhouette as well as a distinct colorway.
+p = ROOT / "ui/dashboard/DashboardScreen.kt"
+s = p.read_text()
+hero_start = s.find("private fun JarvisHeroSection(")
+hero_end = s.find("\n@Composable", hero_start + 1)
+hero = s[hero_start:hero_end if hero_end >= 0 else len(s)]
+if "val robotVariant = DailyJarvisSkin.robotVariant" not in hero:
+    hero = hero.replace(
+        "    val robotHighlight = DailyJarvisSkin.highlight",
+        "    val robotHighlight = DailyJarvisSkin.highlight\n    val robotVariant = DailyJarvisSkin.robotVariant",
+        1
+    )
+old = """                val headW = radius * 0.76f
+                val headH = radius * 0.88f"""
+new = """                val headW = radius * when (robotVariant) {
+                    1 -> 0.76f; 2 -> 0.84f; 3 -> 0.70f; 4 -> 0.80f
+                    5 -> 0.73f; 6 -> 0.87f; else -> 0.78f
+                }
+                val headH = radius * when (robotVariant) {
+                    1 -> 0.88f; 2 -> 0.78f; 3 -> 0.96f; 4 -> 0.84f
+                    5 -> 0.91f; 6 -> 0.76f; else -> 0.86f
+                }"""
+if old in hero:
+    hero = hero.replace(old, new, 1)
+elif "val headW = radius * when (robotVariant)" not in hero:
+    raise SystemExit("Daily robot silhouette anchor mismatch")
+# Different shoulder widths make the torso silhouette visibly change day to day.
+old = "Offset(c.x - radius * 0.72f, c.y + headH * 0.20f), androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 0.82f)"
+new = """Offset(c.x - radius * when (robotVariant) { 2, 6 -> 0.82f; 3, 5 -> 0.66f; else -> 0.72f }, c.y + headH * 0.20f),
+                    androidx.compose.ui.geometry.Size(radius * when (robotVariant) { 2, 6 -> 1.64f; 3, 5 -> 1.32f; else -> 1.44f }, radius * 0.82f)"""
+if old in hero:
+    hero = hero.replace(old, new, 1)
+elif "when (robotVariant) { 2, 6 -> 0.82f" not in hero:
+    raise SystemExit("Daily robot shoulder silhouette anchor mismatch")
+s = s[:hero_start] + hero + s[hero_end if hero_end >= 0 else len(s):]
+p.write_text(s)
+print("DAILY_ROBOT_VARIANTS=7_DISTINCT_SILHOUETTES_AND_COLORWAYS")
+
 # Fix Android 11 package-visibility lint: query launcher activities via the
 # launcher intent instead of enumerating all installed application packages.
 router = ROOT / "agent/LocalCommandRouter.kt"
