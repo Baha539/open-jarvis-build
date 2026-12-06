@@ -1,0 +1,15 @@
+name: Diagnose Jarvis workflow syntax
+on:
+  push:
+    branches: [jarvis-autonomy-task-recovery]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rhysd/actionlint@v1
+        with:
+          args: -color .github/workflows/android.yml
