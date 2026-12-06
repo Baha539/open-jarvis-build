@@ -668,8 +668,7 @@ class Jarvis3DRobotView(context: Context) : GLSurfaceView(context) {
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             GLES20.glClearColor(0.008f, 0.018f, 0.042f, 1f)
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-            GLES20.glEnable(GLES20.GL_CULL_FACE)
-            GLES20.glCullFace(GLES20.GL_BACK)
+            GLES20.glDisable(GLES20.GL_CULL_FACE) // Keep sphere winding portable across GLES drivers
             val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertexShader)
             val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentShader)
             program = GLES20.glCreateProgram()
