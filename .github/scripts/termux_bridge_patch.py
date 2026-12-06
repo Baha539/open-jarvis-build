@@ -32,7 +32,9 @@ object TermuxCommandBridge {
     const val EXTRA_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR"
     const val EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
     private const val TERMUX_PACKAGE = "com.termux"
-    private const val BASH = "/data/data/com.termux/files/usr/bin/bash"
+
+    private fun termuxDataDir(context: Context): String =
+        context.packageManager.getApplicationInfo(TERMUX_PACKAGE, 0).dataDir
 
     fun hasPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(
@@ -47,9 +49,10 @@ object TermuxCommandBridge {
         return runCatching {
             val intent = Intent(ACTION_RUN_COMMAND).apply {
                 setClassName(TERMUX_PACKAGE, "com.termux.app.RunCommandService")
-                putExtra(EXTRA_COMMAND_PATH, BASH)
+                val termuxFiles = termuxDataDir(context) + "/files"
+                putExtra(EXTRA_COMMAND_PATH, "$termuxFiles/usr/bin/bash")
                 putExtra(EXTRA_ARGUMENTS, arrayOf("-lc", command))
-                putExtra(EXTRA_WORKDIR, "/data/data/com.termux/files/home")
+                putExtra(EXTRA_WORKDIR, "$termuxFiles/home")
                 putExtra(EXTRA_BACKGROUND, true)
             }
             context.startService(intent)
