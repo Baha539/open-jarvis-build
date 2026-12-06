@@ -3122,7 +3122,7 @@ class ProviderFallbackChain(private val context: Context) {
             (cooldownUntil[name] ?: 0L) > System.currentTimeMillis()
         }
         val detail = when {
-            providers.isEmpty() -> "Не выбран провайдер. Открой настройки и подключи модель."
+            providers.isEmpty() -> IllegalStateException("Не выбран провайдер. Открой настройки и подключи модель.")
             errors.isNotEmpty() -> safeFailure(primaryName, errors)
             unavailable -> IllegalStateException(
                 "Модели временно на паузе после ошибки подключения. Проверь сеть и повтори запрос через минуту."
