@@ -614,224 +614,17 @@ print("LOCAL_SAFE_COMMAND_ROUTER_BEFORE_LLM_PATCHED")
 robot = ROOT / "ui/dashboard/Jarvis3DRobotView.kt"
 robot.write_text(r'''package com.openjarvis.ui.dashboard
 
-import android.content.Context
-import android.opengl.GLES20
-import android.opengl.GLSurfaceView
-import android.opengl.Matrix
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.nio.FloatBuffer
-import java.nio.ShortBuffer
-import kotlin.math.cos
-import kotlin.math.sin
-import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.opengles.GL10
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import io.github.sceneview.SceneView
+import io.github.sceneview.rememberModelInstance
 
-class Jarvis3DRobotView(context: Context) : GLSurfaceView(context) {
-    private val robotRenderer = RobotRenderer()
-    init {
-        setEGLContextClientVersion(2)
-        setRenderer(robotRenderer)
-        renderMode = RENDERMODE_CONTINUOUSLY
-        setZOrderOnTop(false)
-    }
-    fun setSpeaking(value: Boolean) { robotRenderer.speaking = value }
-
-    private class RobotRenderer : Renderer {
-        @Volatile var speaking = false
-        private var program = 0
-        private var position = 0
-        private var normal = 0
-        private var color = 0
-        private var emissive = 0
-        private var mvp = 0
-        private var modelUniform = 0
-        private lateinit var vertices: FloatBuffer
-        private lateinit var indices: ShortBuffer
-        private var indexCount = 0
-        private val projection = FloatArray(16)
-        private val view = FloatArray(16)
-        private val model = FloatArray(16)
-        private val part = FloatArray(16)
-        private val vp = FloatArray(16)
-        private val finalMatrix = FloatArray(16)
-
-        private val vertexShader = """
-            attribute vec3 aPosition;
-            attribute vec3 aNormal;
-            uniform mat4 uMvp;
-            uniform mat4 uModel;
-            varying vec3 vNormal;
-            varying vec3 vPosition;
-            void main() {
-                vec4 world = uModel * vec4(aPosition, 1.0);
-                vPosition = world.xyz;
-                vNormal = normalize(mat3(uModel) * aNormal);
-                gl_Position = uMvp * vec4(aPosition, 1.0);
-            }
-        """.trimIndent()
-        private val fragmentShader = """
-            precision mediump float;
-            uniform vec4 uColor;
-            uniform float uEmissive;
-            varying vec3 vNormal;
-            varying vec3 vPosition;
-            void main() {
-                vec3 n = normalize(vNormal);
-                vec3 l = normalize(vec3(-0.45, 0.72, 1.35));
-                vec3 v = normalize(vec3(0.0, 0.0, 8.5) - vPosition);
-                float diffuse = max(dot(n, l), 0.0);
-                float specular = pow(max(dot(reflect(-l, n), v), 0.0), 34.0) * 0.82;
-                float rim = pow(1.0 - max(dot(n, v), 0.0), 2.4) * 0.30;
-                vec3 metal = uColor.rgb * (0.20 + diffuse * 0.62) + vec3(specular + rim);
-                vec3 result = mix(metal, uColor.rgb * 1.35, clamp(uEmissive, 0.0, 1.0));
-                gl_FragColor = vec4(result, uColor.a);
-            }
-        """.trimIndent()
-
-        override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-            GLES20.glClearColor(0.008f, 0.018f, 0.042f, 1f)
-            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-            GLES20.glDisable(GLES20.GL_CULL_FACE) // Keep sphere winding portable across GLES drivers
-            val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertexShader)
-            val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentShader)
-            program = GLES20.glCreateProgram()
-            GLES20.glAttachShader(program, vs)
-            GLES20.glAttachShader(program, fs)
-            GLES20.glLinkProgram(program)
-            val linked = IntArray(1)
-            GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linked, 0)
-            if (linked[0] == 0) throw IllegalStateException("Jarvis 3D shader link failed: " + GLES20.glGetProgramInfoLog(program))
-            position = GLES20.glGetAttribLocation(program, "aPosition")
-            normal = GLES20.glGetAttribLocation(program, "aNormal")
-            color = GLES20.glGetUniformLocation(program, "uColor")
-            emissive = GLES20.glGetUniformLocation(program, "uEmissive")
-            mvp = GLES20.glGetUniformLocation(program, "uMvp")
-            modelUniform = GLES20.glGetUniformLocation(program, "uModel")
-            createSphere(36, 28)
-        }
-
-        override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-            GLES20.glViewport(0, 0, width, height)
-            Matrix.perspectiveM(projection, 0, 36f, width.toFloat() / height.coerceAtLeast(1), 0.1f, 100f)
-        }
-
-        override fun onDrawFrame(gl: GL10?) {
-            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            GLES20.glUseProgram(program)
-            Matrix.setLookAtM(view, 0, 0f, 0f, 8.5f, 0f, 0f, 0f, 0f, 1f, 0f)
-            Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
-            val t = System.nanoTime() / 1_000_000_000.0
-            val variant = DailyJarvisSkin.robotVariant
-            val palettes = arrayOf(
-                floatArrayOf(.12f,.72f,1f), floatArrayOf(1f,.36f,.12f),
-                floatArrayOf(.58f,.38f,1f), floatArrayOf(.12f,.82f,.48f),
-                floatArrayOf(1f,.22f,.43f), floatArrayOf(1f,.68f,.12f),
-                floatArrayOf(.38f,.60f,1f)
-            )
-            val accent = palettes[(variant - 1) % palettes.size]
-            val armor = floatArrayOf(.12f + accent[0]*.18f, .15f + accent[1]*.18f, .22f + accent[2]*.22f, 1f)
-            val darkArmor = floatArrayOf(.025f + accent[0]*.07f, .045f + accent[1]*.07f, .085f + accent[2]*.10f, 1f)
-            val lightArmor = floatArrayOf(.34f + accent[0]*.28f, .40f + accent[1]*.28f, .52f + accent[2]*.28f, 1f)
-            val glow = floatArrayOf(accent[0], accent[1], accent[2], 1f)
-            val headWidths = floatArrayOf(.92f,1.02f,.86f,.98f,.90f,1.06f,.94f)
-            val headHeights = floatArrayOf(1.04f,.94f,1.12f,1.00f,1.08f,.92f,1.06f)
-            val headW = headWidths[(variant-1)%7]
-            val headH = headHeights[(variant-1)%7]
-            Matrix.setIdentityM(model, 0)
-            Matrix.rotateM(model, 0, (sin(t*.34)*8.0).toFloat(), 0f, 1f, 0f)
-            Matrix.rotateM(model, 0, (sin(t*.19)*2.5).toFloat(), 1f, 0f, 0f)
-
-            // Layered torso, shoulders and illuminated reactor.
-            draw(0f,-.78f,0f,1.20f,1.02f,.48f,armor,.02f)
-            draw(0f,-.82f,.34f,.92f,.75f,.24f,darkArmor,.02f)
-            draw(-1.08f,-.40f,0f,.48f,.62f,.52f,lightArmor,.02f)
-            draw(1.08f,-.40f,0f,.48f,.62f,.52f,lightArmor,.02f)
-            draw(-1.12f,-.38f,.31f,.27f,.42f,.28f,armor,.02f)
-            draw(1.12f,-.38f,.31f,.27f,.42f,.28f,armor,.02f)
-            draw(0f,-1.48f,.10f,.39f,.39f,.32f,glow,.90f)
-            draw(0f,-1.48f,.34f,.22f,.22f,.13f,floatArrayOf(.78f,.96f,1f,1f),1f)
-
-            // Neck and seven daily helmet silhouettes with cheek armor.
-            draw(0f,-.02f,0f,.34f,.34f,.34f,darkArmor,.02f)
-            draw(0f,.88f,0f,headW,headH,.60f,armor,.02f)
-            draw(0f,.91f,.46f,headW*.91f,headH*.88f,.20f,lightArmor,.02f)
-            draw(0f,1.48f,.47f,headW*.86f,.15f,.18f,darkArmor,.02f)
-            draw(-headW*.82f,.66f,.12f,.23f,.48f,.46f,lightArmor,.02f)
-            draw(headW*.82f,.66f,.12f,.23f,.48f,.46f,lightArmor,.02f)
-            draw(-headW*1.02f,.78f,0f,.12f,.34f,.28f,glow,.22f)
-            draw(headW*1.02f,.78f,0f,.12f,.34f,.28f,glow,.22f)
-
-            // Eyes blink and shift; mouth responds to the actual TTS speaking state.
-            val blink = if ((t % 5.1) in 4.66..4.82) .12f else 1f
-            val gaze = (sin(t*.72)*.10).toFloat()
-            draw(-.37f+gaze,1.02f,.70f,.205f,.065f*blink,.075f,glow,1f)
-            draw(.37f+gaze,1.02f,.70f,.205f,.065f*blink,.075f,glow,1f)
-            val mouthH = if (speaking) (.035f + (sin(t*21)*.045f).toFloat().coerceAtLeast(0f)) else .022f
-            draw(0f,.48f,.70f,.22f,mouthH,.065f,glow,if (speaking) .95f else .30f)
-            draw(-.76f,.93f,.48f,.075f,.075f,.07f,glow,.8f)
-            draw(.76f,.93f,.48f,.075f,.075f,.07f,glow,.8f)
-        }
-
-        private fun draw(x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float,c:FloatArray,em:Float) {
-            Matrix.setIdentityM(part,0)
-            Matrix.translateM(part,0,x,y,z)
-            Matrix.scaleM(part,0,sx,sy,sz)
-            Matrix.multiplyMM(finalMatrix,0,model,0,part,0)
-            val combined = FloatArray(16)
-            Matrix.multiplyMM(combined,0,vp,0,finalMatrix,0)
-            GLES20.glUniformMatrix4fv(mvp,1,false,combined,0)
-            GLES20.glUniformMatrix4fv(modelUniform,1,false,finalMatrix,0)
-            GLES20.glUniform4fv(color,1,c,0)
-            GLES20.glUniform1f(emissive,em)
-            vertices.position(0)
-            indices.position(0)
-            GLES20.glEnableVertexAttribArray(position)
-            GLES20.glEnableVertexAttribArray(normal)
-            GLES20.glVertexAttribPointer(position,3,GLES20.GL_FLOAT,false,24,vertices)
-            vertices.position(3)
-            GLES20.glVertexAttribPointer(normal,3,GLES20.GL_FLOAT,false,24,vertices)
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES,indexCount,GLES20.GL_UNSIGNED_SHORT,indices)
-            GLES20.glDisableVertexAttribArray(position)
-            GLES20.glDisableVertexAttribArray(normal)
-        }
-
-        private fun createSphere(stacks:Int,slices:Int) {
-            val data = ArrayList<Float>()
-            for (i in 0..stacks) {
-                val phi = Math.PI * i / stacks
-                val y = cos(phi).toFloat()
-                val ring = sin(phi).toFloat()
-                for (j in 0..slices) {
-                    val theta = 2.0 * Math.PI * j / slices
-                    val x = (ring*cos(theta)).toFloat()
-                    val z = (ring*sin(theta)).toFloat()
-                    data.add(x); data.add(y); data.add(z)
-                    data.add(x); data.add(y); data.add(z)
-                }
-            }
-            val idx = ArrayList<Short>()
-            for (i in 0 until stacks) for (j in 0 until slices) {
-                val a = (i*(slices+1)+j).toShort()
-                val b = (a.toInt()+slices+1).toShort()
-                idx.add(a); idx.add(b); idx.add((a+1).toShort())
-                idx.add((a+1).toShort()); idx.add(b); idx.add((b+1).toShort())
-            }
-            val raw = ByteBuffer.allocateDirect(data.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-            data.forEach { raw.put(it) }; raw.position(0); vertices = raw
-            val ib = ByteBuffer.allocateDirect(idx.size*2).order(ByteOrder.nativeOrder()).asShortBuffer()
-            idx.forEach { ib.put(it) }; ib.position(0); indices = ib
-            indexCount = idx.size
-        }
-
-        private fun compileShader(type:Int,source:String):Int {
-            val id = GLES20.glCreateShader(type)
-            GLES20.glShaderSource(id,source)
-            GLES20.glCompileShader(id)
-            val compiled = IntArray(1)
-            GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,compiled,0)
-            if (compiled[0] == 0) throw IllegalStateException("Jarvis 3D shader compile failed: " + GLES20.glGetShaderInfoLog(id))
-            return id
+@Composable
+fun Jarvis3DRobotView(modifier: Modifier = Modifier) {
+    SceneView(modifier = modifier) {
+        rememberModelInstance(modelLoader, "models/jarvis_robot_bust.glb")?.let { instance ->
+            ModelNode(modelInstance = instance, scaleToUnits = 1.0f)
         }
     }
 }
@@ -844,11 +637,7 @@ canvas_end_anchor = "\n            }\n        }\n        Spacer(Modifier.height(
 canvas_end = s.find(canvas_end_anchor, canvas_start)
 if canvas_start < 0 or canvas_end < 0:
     raise SystemExit("3D replacement: exact hero Canvas boundary not found")
-replacement = '''            androidx.compose.ui.viewinterop.AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { context -> Jarvis3DRobotView(context) },
-                update = { view -> view.setSpeaking(speaking) }
-            )'''
+replacement = '''            Jarvis3DRobotView(modifier = Modifier.fillMaxSize())'''
 s = s[:canvas_start] + replacement + s[canvas_end + len("\n            }"):]
 if "import androidx.compose.ui.viewinterop.AndroidView" not in s:
     s = s.replace("package com.openjarvis.ui.dashboard\n",
