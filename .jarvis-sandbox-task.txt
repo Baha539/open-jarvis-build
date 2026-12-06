@@ -1,0 +1,5 @@
+set -euo pipefail
+python3 -m py_compile .github/scripts/*.py
+for f in scripts/*.sh .github/scripts/*.sh; do [[ -f "$f" ]] && bash -n "$f"; done
+echo PYTHON_SYNTAX_ALL_PASSED
+echo SHELL_SYNTAX_ALL_PASSED
