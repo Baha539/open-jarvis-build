@@ -241,7 +241,7 @@ if not any("разрешить jarvis запускать команды" in labe
 print("PHONE_CONNECTION_WIZARD_AND_TERMUX_PERMISSION_ACTION_PASSED")
 subprocess.run(["adb", "shell", "input", "keyevent", "4"], check=True)
 time.sleep(2)
-tap_accessibility_label("Settings")
+tap_accessibility_label("Настройки")
 settings_seen = False
 for _ in range(12):
     state = subprocess.run(["adb","shell","dumpsys","activity","activities"],
@@ -256,7 +256,7 @@ print("SETTINGS_BUTTON_OPENS_SETTINGS_ACTIVITY_PASSED")
 
 subprocess.run(["adb","shell","input","keyevent","4"],check=True)
 time.sleep(2)
-tap_accessibility_label("Tasks")
+tap_accessibility_label("Задачи")
 history_seen = False
 for _ in range(12):
     labels = [(n.attrib.get("text","") + " " + n.attrib.get("content-desc","")).strip().casefold()
