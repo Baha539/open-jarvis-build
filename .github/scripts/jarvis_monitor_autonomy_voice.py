@@ -850,5 +850,41 @@ replacement = '''            androidx.compose.ui.viewinterop.AndroidView(
                 update = { view -> view.setSpeaking(speaking) }
             )'''
 s = s[:canvas_start] + replacement + s[canvas_end + len("\n            }"):]
+
+# Build the robot into a real metallic monitor housing, not a floating portrait.
+# The GL surface sits inside a beveled, reflective bezel whose palette follows the daily skin.
+const oldMonitorBox = "modifier = Modifier.fillMaxWidth().height(270.dp),"
+const newMonitorBox = """modifier = Modifier
+                .fillMaxWidth()
+                .height(270.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color(0xFF687A8C), Color(0xFF263747), Color(0xFF0A1420))
+                    ),
+                    RoundedCornerShape(30.dp)
+                )
+                .border(
+                    3.dp,
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(DailyJarvisSkin.highlight, DailyJarvisSkin.armor, Color(0xFF050B14), DailyJarvisSkin.highlight)
+                    ),
+                    RoundedCornerShape(30.dp)
+                )
+                .padding(10.dp),"""
+if s.count(oldMonitorBox) == 1:
+    s = s.replace(oldMonitorBox, newMonitorBox, 1)
+elif newMonitorBox not in s:
+    raise SystemExit("Metallic monitor housing insertion anchor mismatch")
+for imp in [
+    "import androidx.compose.foundation.background",
+    "import androidx.compose.foundation.border",
+    "import androidx.compose.ui.graphics.Brush"
+]:
+    if imp not in s:
+        s = s.replace("package com.openjarvis.ui.dashboard\n", "package com.openjarvis.ui.dashboard\n\n" + imp + "\n", 1)
+if ".border(\n                    3.dp" not in s or "DailyJarvisSkin.highlight" not in s:
+    raise SystemExit("Metallic monitor frame guard failed")
+if "FILAMENT_GLTF_ROBOT_BUST_INSTALLED" in s:
+    s = s.replace("FILAMENT_GLTF_ROBOT_BUST_INSTALLED", "OPENGL_DAILY_3D_ROBOT_AND_METALLIC_MONITOR_FRAME_INSTALLED")
 dash.write_text(s)
 print("FILAMENT_GLTF_ROBOT_BUST_INSTALLED")

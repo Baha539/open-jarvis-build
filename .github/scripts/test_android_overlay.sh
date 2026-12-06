@@ -231,6 +231,16 @@ def tap_accessibility_label(label):
         time.sleep(1)
     raise SystemExit("DASHBOARD_NAV_CONTROL_NOT_FOUND: " + label)
 
+tap_accessibility_label("ПОДКЛЮЧИТЬ ТЕЛЕФОН")
+phone_labels = [(n.attrib.get("text", "") + " " + n.attrib.get("content-desc", "")).strip().casefold()
+                for n in dump_nodes()]
+if not any("подключение телефона" in label for label in phone_labels):
+    raise SystemExit("PHONE_CONNECTION_WIZARD_DID_NOT_OPEN")
+if not any("разрешить jarvis запускать команды" in label for label in phone_labels):
+    raise SystemExit("TERMUX_RUN_COMMAND_PERMISSION_ACTION_NOT_VISIBLE")
+print("PHONE_CONNECTION_WIZARD_AND_TERMUX_PERMISSION_ACTION_PASSED")
+subprocess.run(["adb", "shell", "input", "keyevent", "4"], check=True)
+time.sleep(2)
 tap_accessibility_label("Settings")
 settings_seen = False
 for _ in range(12):
