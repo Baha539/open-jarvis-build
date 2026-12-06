@@ -239,6 +239,7 @@ if ".clickable(onClick = onClick)" not in s:
 for imp in [
 'import android.content.Intent','import android.provider.Settings',
 'import androidx.compose.ui.platform.LocalContext','import kotlinx.coroutines.launch',
+'import com.openjarvis.llm.providers.CustomProvider',
 ]:
     if imp not in s: s=s.replace("package com.openjarvis.ui.settings\n","package com.openjarvis.ui.settings\n\n"+imp+"\n",1)
 # Permission status and Android-return refresh are handled by repair_runtime.py/MainActivity.
@@ -305,7 +306,11 @@ private fun TestConnectionButton(
                 adapter.saveSettings(provider, baseUrl, apiKey, model)
                 testState = TestState.Loading
                 scope.launch {
-                    val result = adapter.testConnection()
+                    val result = if (provider == "Qwen 3 (EC2)") {
+                        CustomProvider(baseUrl, apiKey, model).testConnection()
+                    } else {
+                        adapter.testConnection()
+                    }
                     testState = result.fold({ TestState.Success(it) }, { TestState.Error(it.message ?: "Connection failed") })
                 }
             }
