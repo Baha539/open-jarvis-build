@@ -1142,6 +1142,153 @@ jobs:
           p.write_text(s)
           print("EXECUTION RESULT AND RUSSIAN UI PATCHES APPLIED")
           PY
+
+      - name: Repair AI provider setup, persistence and real connection test
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("app/src/main/java/com/openjarvis")
+          screen = root / "ui/settings/SettingsScreen.kt"
+          s = screen.read_text()
+
+          old = """fun SettingsScreen(
+              onNavigateBack: () -> Unit,
+              onSaveProvider: (String, String, String, String) -> Unit,
+              modifier: Modifier = Modifier
+          ) {
+              var selectedProvider by remember { mutableStateOf("Groq") }
+              var baseUrl by remember { mutableStateOf("") }
+              var apiKey by remember { mutableStateOf("") }
+              var model by remember { mutableStateOf("llama-3.1-70b-versatile") }"""
+          new = """fun SettingsScreen(
+              onNavigateBack: () -> Unit,
+              initialProvider: List<String>,
+              onSaveProvider: (String, String, String, String) -> Unit,
+              onTestConnection: suspend (String, String, String, String) -> Result<Long>,
+              modifier: Modifier = Modifier
+          ) {
+              var selectedProvider by remember(initialProvider) { mutableStateOf(initialProvider.getOrNull(0)?.takeIf { it.isNotBlank() } ?: "Groq") }
+              var baseUrl by remember(initialProvider) { mutableStateOf(initialProvider.getOrNull(1) ?: "") }
+              var apiKey by remember(initialProvider) { mutableStateOf(initialProvider.getOrNull(2) ?: "") }
+              var model by remember(initialProvider) { mutableStateOf(initialProvider.getOrNull(3)?.takeIf { it.isNotBlank() } ?: UniversalAdapter.getDefaultModel(initialProvider.getOrNull(0) ?: "Groq")) }"""
+          if s.count(old) != 1:
+              raise SystemExit(f"SettingsScreen state/signature anchor mismatch: {s.count(old)}")
+          s = s.replace(old, new, 1)
+
+          old = """                TestConnectionButton(
+                    apiKey = apiKey,
+                    baseUrl = baseUrl,
+                    model = model,
+                    onSave = { name, url, key, mdl ->
+                        onSaveProvider(name, url, key, mdl)
+                        lastSaved = System.currentTimeMillis()
+                        savedVisible = true
+                    }
+                )"""
+          new = """                TestConnectionButton(
+                    providerName = selectedProvider,
+                    apiKey = apiKey,
+                    baseUrl = baseUrl,
+                    model = model,
+                    onSave = { name, url, key, mdl ->
+                        onSaveProvider(name, url, key, mdl)
+                        lastSaved = System.currentTimeMillis()
+                        savedVisible = true
+                    },
+                    onTestConnection = onTestConnection
+                )"""
+          if s.count(old) != 1:
+              raise SystemExit(f"SettingsScreen connection button anchor mismatch: {s.count(old)}")
+          s = s.replace(old, new, 1)
+
+          old = """private fun TestConnectionButton(
+              apiKey: String,
+              baseUrl: String,
+              model: String,
+              onSave: (String, String, String, String) -> Unit
+          ) {
+              var testState by remember { mutableStateOf<TestState>(TestState.Idle) }"""
+          new = """private fun TestConnectionButton(
+              providerName: String,
+              apiKey: String,
+              baseUrl: String,
+              model: String,
+              onSave: (String, String, String, String) -> Unit,
+              onTestConnection: suspend (String, String, String, String) -> Result<Long>
+          ) {
+              var testState by remember { mutableStateOf<TestState>(TestState.Idle) }
+              val scope = rememberCoroutineScope()"""
+          if s.count(old) != 1:
+              raise SystemExit(f"TestConnectionButton signature anchor mismatch: {s.count(old)}")
+          s = s.replace(old, new, 1)
+
+          old = """        onClick = {
+            onSave("Groq", baseUrl, apiKey, model)
+            testState = TestState.Success(150)
+        },"""
+          new = """        onClick = {
+            if (providerName != "Ollama (Local)" && providerName != "Local (LlamaCpp)" && apiKey.isBlank()) {
+                testState = TestState.Error("API key is required")
+            } else {
+                onSave(providerName, baseUrl, apiKey, model)
+                testState = TestState.Loading
+                scope.launch {
+                    onTestConnection(providerName, baseUrl, apiKey, model).fold(
+                        onSuccess = { elapsed -> testState = TestState.Success(elapsed) },
+                        onFailure = { error -> testState = TestState.Error(error.message ?: "Connection failed") }
+                    )
+                }
+            }
+        },"""
+          if s.count(old) != 1:
+              raise SystemExit(f"Fake connection success anchor mismatch: {s.count(old)}")
+          s = s.replace(old, new, 1)
+
+          # Show the real error rather than the generic, misleading "check key" message.
+          s = s.replace('Text("Failed — check key")', 'Text((state as TestState.Error).message)')
+          s = s.replace('data object Error : TestState()', 'data class Error(val message: String) : TestState()')
+          screen.write_text(s)
+
+          activity = root / "ui/SettingsActivity.kt"
+          a = activity.read_text()
+          old = """                SettingsScreen(
+                    onNavigateBack = { finish() },
+                    onSaveProvider = { name, baseUrl, apiKey, model ->
+                        saveProviderSettings(name, baseUrl, apiKey, model)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )"""
+          new = """                SettingsScreen(
+                    onNavigateBack = { finish() },
+                    initialProvider = listOf(
+                        prefs.getString("provider_name", "Groq") ?: "Groq",
+                        prefs.getString("provider_base_url", "") ?: "",
+                        prefs.getString("provider_api_key", "") ?: "",
+                        prefs.getString("provider_model", "") ?: ""
+                    ),
+                    onSaveProvider = { name, baseUrl, apiKey, model ->
+                        saveProviderSettings(name, baseUrl, apiKey, model)
+                    },
+                    onTestConnection = { name, baseUrl, apiKey, model ->
+                        saveProviderSettings(name, baseUrl, apiKey, model)
+                        com.openjarvis.llm.UniversalAdapter(this@SettingsActivity).testConnection()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )"""
+          if a.count(old) != 1:
+              raise SystemExit(f"SettingsActivity provider wiring anchor mismatch: {a.count(old)}")
+          activity.write_text(a.replace(old, new, 1))
+          print("AI_PROVIDER_SETTINGS_RESTORED_AND_REAL_CONNECTION_TEST_WIRED")
+          PY
+          grep -q 'onTestConnection = onTestConnection' app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt
+          ! grep -q 'TestState.Success(150)' app/src/main/java/com/openjarvis/ui/settings/SettingsScreen.kt
+          grep -q 'prefs.getString("provider_api_key"' app/src/main/java/com/openjarvis/ui/SettingsActivity.kt
+          echo "AI_PROVIDER_PERSISTENCE_AND_CONNECTION_TEST_STATIC_AUDIT_PASSED"
+
       - name: Add GPT-preserving local model failover
         working-directory: source
         shell: bash
