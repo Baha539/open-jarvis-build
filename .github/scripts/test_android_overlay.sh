@@ -260,6 +260,54 @@ if not history_seen:
 print("TASKS_BUTTON_OPENS_TASK_HISTORY_PASSED")
 PY
 
+# Prove that typed text reaches AgentCore and a deterministic local phone action
+# works without any network model or Qwen tunnel.
+adb shell input keyevent 4
+sleep 2
+python3 - <<'PY'
+import re, subprocess, time
+import xml.etree.ElementTree as ET
+
+def nodes():
+    subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/jarvis-command-ui.xml"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    subprocess.run(["adb", "pull", "/sdcard/jarvis-command-ui.xml", "jarvis-command-ui.xml"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    try:
+        return list(ET.parse("jarvis-command-ui.xml").getroot().iter("node"))
+    except (OSError, ET.ParseError):
+        return []
+
+def tap_label(predicate, label):
+    for _ in range(20):
+        for node in nodes():
+            text = node.attrib.get("text", "").strip()
+            desc = node.attrib.get("content-desc", "").strip()
+            if predicate(text, desc):
+                match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds", ""))
+                if match:
+                    x1,y1,x2,y2 = map(int, match.groups())
+                    subprocess.run(["adb", "shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2)], check=True)
+                    return
+        time.sleep(1)
+    raise SystemExit("COMMAND_UI_CONTROL_NOT_FOUND: " + label)
+
+tap_label(lambda t,d: "open an app" in (t+" "+d).casefold(), "task text field")
+subprocess.run(["adb", "shell", "input", "text", "open%20settings"], check=True)
+subprocess.run(["adb", "shell", "input", "keyevent", "4"], check=True)
+time.sleep(1)
+tap_label(lambda t,d: t.casefold() == "run task" or d.casefold() == "run task", "Run task button")
+time.sleep(3)
+state = subprocess.run(["adb", "shell", "dumpsys", "activity", "activities"],
+                       capture_output=True, text=True, check=False).stdout
+if "com.android.settings" not in state:
+    window = subprocess.run(["adb", "shell", "dumpsys", "window"],
+                            capture_output=True, text=True, check=False).stdout
+    if "com.android.settings" not in window:
+        raise SystemExit("LOCAL_TEXT_COMMAND_DID_NOT_OPEN_ANDROID_SETTINGS")
+print("TYPED_COMMAND_REACHED_AGENTCORE_AND_OPENED_ANDROID_SETTINGS_WITHOUT_LLM")
+PY
+
 # The previous smoke test exercised only the debug APK. Verify the exact signed
 # release artifact that is distributed to owners on the same API 36 emulator.
 RELEASE_APK="$GITHUB_WORKSPACE/source/app/build/outputs/apk/release/open-jarvis.apk"
