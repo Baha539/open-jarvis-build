@@ -3062,7 +3062,7 @@ class ProviderFallbackChain(private val context: Context) {
     // the Android app and Termux share the device loopback, but a dead SSH process
     // leaves 127.0.0.1:8080 closed even while EC2:4040 remains healthy.
     private suspend fun ensureQwenTunnel(): Result<Unit> = runCatching {
-        val command = """HTTP="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health 2>/dev/null || true)"; case "$HTTP" in 200|401) echo QWEN3_TUNNEL_READY;; *) curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-monitor-russian-autonomy-fix/scripts/setup-qwen3-termux.sh | bash;; esac"""
+        val command = "HTTP=\"\$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health 2>/dev/null || true)\"; case \"\$HTTP\" in 200|401) echo QWEN3_TUNNEL_READY;; *) curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-monitor-russian-autonomy-fix/scripts/setup-qwen3-termux.sh | bash;; esac"
         val result = TermuxRunner.run(context, command, 120000L)
         if (result.errorCode != -1 || result.exitCode != 0 ||
             (!result.stdout.contains("QWEN3_TUNNEL_READY") && !result.stdout.contains("QWEN3_READY"))) {
