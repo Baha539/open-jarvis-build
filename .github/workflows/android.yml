@@ -1251,7 +1251,7 @@ jobs:
           # Show the real error rather than the generic, misleading "check key" message.
           s = s.replace('Text("Failed — check key")', 'Text((state as TestState.Error).message)')
           if "import kotlinx.coroutines.launch" not in s:
-              s = s.replace("import com.openjarvis.ui.theme.VoidColor", "import com.openjarvis.ui.theme.VoidColor\\nimport kotlinx.coroutines.launch")
+              s = s.replace("import com.openjarvis.ui.theme.VoidColor", "import com.openjarvis.ui.theme.VoidColor\nimport kotlinx.coroutines.launch")
           s = s.replace("is TestState.Error -> VoidColor.Red", "is TestState.Error -> VoidColor.Red")
           s = s.replace('data object Error : TestState()', 'data class Error(val message: String) : TestState()')
           screen.write_text(s)
