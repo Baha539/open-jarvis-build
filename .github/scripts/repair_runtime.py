@@ -615,9 +615,10 @@ object TermuxRunner {
         val callback = PendingIntent.getService(context, id, callbackIntent, flags)
         val intent = Intent("com.termux.RUN_COMMAND").apply {
             setClassName("com.termux", "com.termux.app.RunCommandService")
-            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+            val termuxDataDir = context.packageManager.getApplicationInfo("com.termux", 0).dataDir
+            putExtra("com.termux.RUN_COMMAND_PATH", "$termuxDataDir/files/usr/bin/bash")
             putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
-            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "$termuxDataDir/files/home")
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
             putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", callback)
             putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Jarvis task")
@@ -3044,6 +3045,7 @@ fallback = Path("source/app/src/main/java/com/openjarvis/agent/ProviderFallbackC
 fallback.write_text("""package com.openjarvis.agent
 
 import android.content.Context
+import com.openjarvis.bridge.TermuxRunner
 import com.openjarvis.llm.UniversalAdapter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3055,6 +3057,21 @@ import java.net.UnknownHostException
 class ProviderFallbackChain(private val context: Context) {
     private val _notification = MutableStateFlow<String?>(null)
     private val cooldownUntil = mutableMapOf<String, Long>()
+
+    // The EC2 server is already configured. Keep the phone-side SSH forward alive:
+    // the Android app and Termux share the device loopback, but a dead SSH process
+    // leaves 127.0.0.1:8080 closed even while EC2:4040 remains healthy.
+    private suspend fun ensureQwenTunnel(): Result<Unit> = runCatching {
+        val command = """HTTP="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health 2>/dev/null || true)"; case "$HTTP" in 200|401) echo QWEN3_TUNNEL_READY;; *) curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-monitor-russian-autonomy-fix/scripts/setup-qwen3-termux.sh | bash;; esac"""
+        val result = TermuxRunner.run(context, command, 120000L)
+        if (result.errorCode != -1 || result.exitCode != 0 ||
+            (!result.stdout.contains("QWEN3_TUNNEL_READY") && !result.stdout.contains("QWEN3_READY"))) {
+            throw IllegalStateException(
+                (result.stderr + " " + result.stdout).trim().take(800)
+                    .ifBlank { "Termux could not restore the SSH tunnel to EC2:4040" }
+            )
+        }
+    }
 
     private fun cooldownFor(error: Throwable): Long {
         val message = generateSequence(error) { it.cause }
@@ -3102,6 +3119,17 @@ class ProviderFallbackChain(private val context: Context) {
         for ((provider, name) in providers) {
             val until = cooldownUntil[name] ?: 0L
             if (now < until) continue
+            if (name == "Qwen 3 (EC2)") {
+                val tunnel = ensureQwenTunnel()
+                if (tunnel.isFailure) {
+                    val cause = tunnel.exceptionOrNull() ?: IllegalStateException("Qwen SSH tunnel unavailable")
+                    errors.add(cause)
+                    cooldownUntil[name] = System.currentTimeMillis() + 5_000L
+                    _notification.value = "Не удалось восстановить SSH-туннель к EC2: " +
+                        (cause.message ?: "проверь Termux и SSH-ключ")
+                    continue
+                }
+            }
             val result = try { provider.complete(system, user) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { Result.failure(error) }
