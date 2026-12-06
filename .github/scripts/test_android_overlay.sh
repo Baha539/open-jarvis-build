@@ -284,7 +284,7 @@ def tap_label(predicate, label):
             text = node.attrib.get("text", "").strip()
             desc = node.attrib.get("content-desc", "").strip()
             if predicate(text, desc):
-                match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds", ""))
+                match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
                 if match:
                     x1,y1,x2,y2 = map(int, match.groups())
                     subprocess.run(["adb", "shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2)], check=True)
