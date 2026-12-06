@@ -34,7 +34,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           set -o pipefail
           "$SDKMANAGER" "platform-tools"
-          "$SDKMANAGER" "platforms;android-37.1" "build-tools;37.0.0"
+          "$SDKMANAGER" "platforms;android-37.1" "build-tools;36.0.0" "build-tools;37.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
@@ -1527,7 +1527,8 @@ jobs:
           if [[ -z "${JARVIS_KEYSTORE_PATH:-}" ]]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "APK_SIGNING_KEY_NOT_AVAILABLE"
-            exit 1
+            echo "Skipping release signing; debug APK and test workflow can continue."
+            exit 0
           fi
           NEXT_VERSION="$((GITHUB_RUN_NUMBER + 1))"
           gradle --no-daemon --max-workers=2 -PJARVIS_VERSION_CODE="$NEXT_VERSION" assembleRelease
