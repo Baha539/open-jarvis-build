@@ -535,6 +535,37 @@ assert "DailyJarvisSkin.accent" in dash and "robotHighlight" in dash
 print("DAILY_ROBOT_COLORWAYS_AND_CINEMATIC_ARMOR_PATCHED")
 print("ANDROID_PACKAGE_VISIBILITY_LINT_FIXED")
 
+
+# Trading panel mirrors the agreed six metrics without fabricating values.
+p = ROOT / "ui/dashboard/DashboardScreen.kt"
+s = p.read_text()
+old = '''                Text("РЫНОЧНЫЕ СДЕЛКИ: источник данных не подключён",
+                    color = Color(0xFFFFC266), fontSize = 9.sp)'''
+new = '''                Spacer(Modifier.height(10.dp))
+                Text("ТОРГОВАЯ СТАТИСТИКА", color = DailyJarvisSkin.accent,
+                    fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    MonitorMetric("ВСЕГО", "—", Modifier.weight(1f))
+                    MonitorMetric("ПЛЮСОВЫХ", "—", Modifier.weight(1f))
+                    MonitorMetric("МИНУСОВЫХ", "—", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(7.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    MonitorMetric("ПРИБЫЛЬ", "$ —", Modifier.weight(1f))
+                    MonitorMetric("УБЫТОК", "$ —", Modifier.weight(1f))
+                    MonitorMetric("ИТОГО", "$ —", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Источник торговых сделок пока не подключён — суммы появятся после подключения",
+                    color = Color(0xFFFFC266), fontSize = 9.sp)'''
+if old in s:
+    s=s.replace(old,new,1)
+elif 'Text("Источник торговых сделок пока не подключён' not in s:
+    raise SystemExit("Trading statistics panel insertion anchor mismatch")
+p.write_text(s)
+print("TRADING_STATS_PANEL_ADDED_WITH_EXPLICIT_UNCONNECTED_STATE")
+
 # Build-time guardrails: fail if any regression silently restores English TTS
 # or disconnects the monitor/local command router.
 tts = (ROOT / "voice/AndroidTTSEngine.kt").read_text()
