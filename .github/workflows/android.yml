@@ -1255,6 +1255,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/jarvis_monitor_autonomy_voice.py
+      - name: Install real Termux RUN_COMMAND bridge and manifest permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/termux_bridge_patch.py
       - name: Inspect generated AgentCore Kotlin source
         shell: bash
         run: |
