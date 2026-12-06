@@ -205,6 +205,10 @@ private fun PhoneConnectionWizard(onDismiss: () -> Unit) {
     ) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val overlayGranted = android.provider.Settings.canDrawOverlays(context)
     val accessibilityGranted = com.openjarvis.accessibility.JarvisAccessibilityService.instance != null
+    val termuxInstalled = runCatching { context.packageManager.getPackageInfo("com.termux", 0) }.isSuccess
+    val termuxGranted = termuxInstalled && androidx.core.content.ContextCompat.checkSelfPermission(
+        context, "com.termux.permission.RUN_COMMAND"
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -236,6 +240,26 @@ private fun PhoneConnectionWizard(onDismiss: () -> Unit) {
                         activity, arrayOf(android.Manifest.permission.RECORD_AUDIO), 4103
                     )
                 }, modifier = Modifier.fillMaxWidth()) { Text("Разрешить микрофон") }
+                Text(
+                    (if (termuxGranted) "✓" else "4.") + " Выполнение команд через Termux" +
+                        if (!termuxInstalled) " — Termux не установлен" else "",
+                    color = if (termuxGranted) Color(0xFF55D69E) else Color.White,
+                    fontSize = 12.sp
+                )
+                Button(
+                    enabled = termuxInstalled && !termuxGranted,
+                    onClick = {
+                        val activity = context as? android.app.Activity
+                        if (activity != null) androidx.core.app.ActivityCompat.requestPermissions(
+                            activity, arrayOf("com.termux.permission.RUN_COMMAND"), 4104
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (termuxGranted) "Доступ Termux включён" else "Разрешить Jarvis запускать команды") }
+                Text(
+                    "В Termux также включи allow-external-apps=true в ~/.termux/termux.properties и перезапусти Termux. Без этого Jarvis не сможет запускать SSH и команды.",
+                    color = Color(0xFF8EA8BD), fontSize = 10.sp
+                )
             }
         },
         confirmButton = {
