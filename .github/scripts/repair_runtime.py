@@ -1197,7 +1197,7 @@ if "import com.openjarvis.llm.providers.CustomProvider" not in s:
                   "import com.openjarvis.bridge.TermuxRunner\nimport com.openjarvis.llm.providers.CustomProvider", 1)
 s = s.replace(
     "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code",
-    "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code\n- If the user explicitly asks to connect Qwen3 to the existing EC2 LiteLLM service, run: curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-autonomy-task-recovery/scripts/setup-qwen3-termux.sh | bash ; set timeout_ms to 900000 and outputKey to qwen3_setup. This creates only an SSH tunnel to EC2 port 4040; never run the legacy local llama.cpp setup.\n- If the user explicitly asks to connect GitHub, run: curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-autonomy-task-recovery/scripts/setup-github-termux.sh | bash ; if it reports GITHUB_AUTH_REQUIRED, guide the owner through interactive browser authorization in Termux.",
+    "- Use run_command for Termux shell and SSH tasks; store stdout/stderr in outputKey and verify exit code\n- If the user explicitly asks to connect Qwen3 to the existing EC2 LiteLLM service, run: curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-monitor-russian-autonomy-fix/scripts/setup-qwen3-termux.sh | bash ; set timeout_ms to 900000 and outputKey to qwen3_setup. This creates only an SSH tunnel to EC2 port 4040; never run the legacy local llama.cpp setup.\n- If the user explicitly asks to connect GitHub, run: curl -fsSL https://raw.githubusercontent.com/Baha539/open-jarvis-build/jarvis-autonomy-task-recovery/scripts/setup-github-termux.sh | bash ; if it reports GITHUB_AUTH_REQUIRED, guide the owner through interactive browser authorization in Termux.",
     1
 )
 p.write_text(s)
@@ -3109,8 +3109,8 @@ class ProviderFallbackChain(private val context: Context) {
                 if (name != primaryName) _notification.value = "Резервная модель активна: $name"
                 return result
             }
-            val error = (result.exceptionOrNull() as? Throwable) ?: IllegalStateException("Unknown provider failure")
-            errors += error
+            val error = ((result.exceptionOrNull() as? Throwable) ?: IllegalStateException("Unknown provider failure")) as Throwable
+            errors.add(error)
             cooldownUntil[name] = System.currentTimeMillis() + cooldownFor(error)
             _notification.value = if (name == primaryName) {
                 "Основная модель недоступна; проверяю резервную"
